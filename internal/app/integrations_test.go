@@ -58,7 +58,7 @@ func TestSkills(t *testing.T) {
 	h := sandbox(t)
 	s := Skills{Enabled: true}
 	src := Source{Name: "owner/repo", Remote: true}
-	if e := s.check(t.Context(), h, src); e == nil {
+	if e := s.check(t.Context(), h, src, false); e == nil {
 		t.Fatal("missing CLI")
 	}
 	if runtime.GOOS == "windows" {
@@ -78,16 +78,25 @@ echo '[{"name":"one","scope":"global","source":"owner/repo","status":"up_to_date
 	install(script)
 	p := filepath.Join(h, ".agents/skills/one/SKILL.md")
 	write(t, p, "first")
-	if e := s.check(t.Context(), h, src); e != nil {
+	if e := s.check(t.Context(), h, src, false); e != nil {
 		t.Fatal(e)
 	}
 	write(t, p, "edited")
-	if e := s.check(t.Context(), h, src); e != nil || !strings.Contains(s.Summary, "1 local") {
+	if e := s.check(t.Context(), h, src, false); e != nil || !strings.Contains(s.Summary, "1 local") {
+		t.Fatal(e, s)
+	}
+	original := s.Baseline["one"]
+	install(strings.Replace(script, `}]'`, `},{"name":"two","scope":"global","source":"owner/repo","status":"failed"}]'`, 1))
+	if e := s.check(t.Context(), h, src, true); e == nil || s.Baseline["one"] != original {
+		t.Fatal("partial baseline reset")
+	}
+	install(strings.Replace(script, "1.12.2", "1.12.3", 1))
+	if e := s.check(t.Context(), h, src, true); e != nil || !strings.Contains(s.Summary, "0 local") || s.Baseline["one"] == original {
 		t.Fatal(e, s)
 	}
 	for _, bad := range []string{strings.Replace(script, "up_to_date", "failed", 1), strings.Replace(script, `"owner/repo"`, `"another/repo"`, 1), "#!/usr/bin/env node\n"} {
 		install(bad)
-		if e := s.check(t.Context(), h, src); e == nil {
+		if e := s.check(t.Context(), h, src, false); e == nil {
 			t.Fatal("unsafe report")
 		}
 	}

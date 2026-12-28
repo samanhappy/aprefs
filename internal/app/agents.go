@@ -22,7 +22,7 @@ func discover(home string) []agent {
 	}{
 		{"claude-code", "claude", "CLAUDE_CONFIG_DIR", ".claude", "CLAUDE.md", []string{"rules"}},
 		{"codex", "codex", "CODEX_HOME", ".codex", "AGENTS.md", []string{"AGENTS.override.md"}},
-		{"antigravity", "agy", "", ".gemini", "config/GEMINI.md", []string{"AGENTS.md", "GEMINI.md", "config/AGENTS.md", "config/rules"}},
+		{"antigravity", "agy", "", ".gemini", "GEMINI.md", []string{"AGENTS.md", "config/GEMINI.md", "config/AGENTS.md", "config/rules"}},
 	} {
 		dir := filepath.Join(home, spec.dir)
 		if v := os.Getenv(spec.env); v != "" {

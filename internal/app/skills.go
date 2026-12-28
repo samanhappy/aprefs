@@ -8,9 +8,11 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -104,7 +106,15 @@ func skillsCLI() string {
 const supportedSkillsVersion = "1.12.2"
 const checkOnly = "check only (unattended approval may bypass audit findings)"
 
-func (s *Skills) check(ctx context.Context, home string, source Source) error {
+// Accept stable patches with the same CLI contract. Validate every response
+// before committing any observations, including on an explicit baseline reset.
+func compatibleSkills(version string) bool {
+	patch, ok := strings.CutPrefix(version, "1.12.")
+	n, err := strconv.ParseUint(patch, 10, 32)
+	return ok && err == nil && n >= 2 && strconv.FormatUint(n, 10) == patch
+}
+
+func (s *Skills) check(ctx context.Context, home string, source Source, accept bool) error {
 	if !source.Remote {
 		return errors.New("Skills needs a GitHub source")
 	}
@@ -112,8 +122,8 @@ func (s *Skills) check(ctx context.Context, home string, source Source) error {
 		return errors.New("install skills@" + supportedSkillsVersion + " globally and reapply --with-skills")
 	}
 	v, err := run(ctx, s.CLI, "--version")
-	if err != nil || v != supportedSkillsVersion {
-		return errors.New("Skills requires skills@" + supportedSkillsVersion + " and Node on PATH")
+	if err != nil || !compatibleSkills(v) {
+		return errors.New("Skills requires a stable 1.12.x release (>=1.12.2) and Node on PATH")
 	}
 	out, err := run(ctx, s.CLI, "check", "-g", "--source", source.Name, "--json")
 	var exit *exec.ExitError
@@ -127,9 +137,11 @@ func (s *Skills) check(ctx context.Context, home string, source Source) error {
 	if json.Unmarshal([]byte(out), &rows) != nil || rows == nil || err != nil && len(rows) == 0 {
 		return errors.New("invalid Skills report")
 	}
-	if s.Baseline == nil {
-		s.Baseline = map[string]string{}
+	baseline := maps.Clone(s.Baseline)
+	if baseline == nil {
+		baseline = map[string]string{}
 	}
+	seen := map[string]bool{}
 	updates, modified := 0, 0
 	for _, r := range rows {
 		if r.Scope != "global" || !strings.EqualFold(r.Source, source.Name) {
@@ -137,7 +149,9 @@ func (s *Skills) check(ctx context.Context, home string, source Source) error {
 		}
 		switch r.Status {
 		case "up_to_date":
-		case "outdated", "changed", "update_available", "modified":
+		case "modified":
+			r.Modified = true
+		case "outdated", "changed", "update_available":
 			updates++
 		default:
 			return errors.New("Skills check incomplete; inspect skills check -g")
@@ -146,13 +160,21 @@ func (s *Skills) check(ctx context.Context, home string, source Source) error {
 		if e != nil {
 			return errors.New("cannot verify local Skill; check ~/.agents/skills")
 		}
-		if s.Baseline[r.Name] == "" {
-			s.Baseline[r.Name] = hash
+		if seen[r.Name] {
+			return errors.New("duplicate Skill in report")
 		}
-		if r.Modified || s.Baseline[r.Name] != hash {
+		seen[r.Name] = true
+		if accept || baseline[r.Name] == "" {
+			baseline[r.Name] = hash
+		}
+		if r.Modified || baseline[r.Name] != hash {
 			modified++
 		}
 	}
+	if err != nil && updates == 0 && modified == 0 {
+		return errors.New("Skills check returned an unexplained failure")
+	}
+	s.Baseline = baseline
 	s.LastCheck = now()
 	s.Summary = fmt.Sprintf("%s: %d checked, %d upstream changes, %d local changes", checkOnly, len(rows), updates, modified)
 	return nil

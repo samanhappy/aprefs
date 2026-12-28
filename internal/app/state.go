@@ -61,6 +61,15 @@ func (d store) load(agents []agent, background bool) (*State, error) {
 				agents[i].Path = path
 			}
 		}
+		// Keep existing installations on their recorded path until explicit
+		// removal. Moving a managed section silently could load it twice.
+		if a.Name == "antigravity" {
+			legacy := filepath.Join(filepath.Dir(a.Path), "config", "GEMINI.md")
+			if s.Targets[a.Name].Path == legacy || (s.Pending != nil && s.Pending.Name == a.Name && s.Pending.Next != nil && s.Pending.Next.Path == legacy) {
+				agents[i].Path = legacy
+				agents[i].Warnings = append(a.Warnings, "Legacy CLI target. To migrate for IDE support, uninstall and reapply after reviewing local notes.")
+			}
+		}
 		paths[a.Name] = agents[i].Path
 	}
 	for n, t := range s.Targets {

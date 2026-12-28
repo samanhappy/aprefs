@@ -2,49 +2,47 @@
 
 **一份偏好，随你到每台机器。**
 
-用一个 Markdown 文件同步 Claude Code、Codex 和 Antigravity 的全局工作偏好。保留每个 Agent 原有的本地笔记，不改项目配置；同步严格单向，不会回写上游。
+无论换用哪款编程助手、在哪台机器上工作，都能沿用自己熟悉的工作方式。每台机器设置一次，后续同步交给 aprefs。
 
-[English](README.md) · [命令参考](docs/cli.md) · [安装、兼容性与排错](docs/guide.md) · [安全边界](SECURITY.md)
+[English](README.md) · [命令参考](docs/cli.md) · [安装与排错](docs/guide.md) · [安全说明](SECURITY.md)
 
-## 快速试用
+- **一处维护** — 用[普通 Markdown](examples/rules/global.md) 编写全局规则，无需额外编写 aprefs 配置文件。
+- **跨工具使用** — Claude Code、Codex 和 Antigravity 共享规则，各自保留本地笔记，项目指令不受影响。
+- **自动同步** — 按需开启系统定时任务，默认每小时更新一次。无需常驻进程、注册 aprefs 账号或自建服务。
+- **冲突保护** — 如果你手动修改了某个工具的托管区块，aprefs 会暂停更新该工具，其他工具仍可正常同步。
 
-尚未发布 npm 包。请使用 Go 1.27.5 或更新版本在仓库根目录构建：
+## 快速开始
+
+npm 包尚未发布。使用 Go 1.27.5 或更新版本在仓库根目录构建，先预览示例。预览不会修改配置。
 
 ```sh
 go build -o aprefs ./cmd/aprefs
 ./aprefs apply ./examples --all --dry-run
-./aprefs apply ./examples --agent codex
+```
+
+在可信的 GitHub 仓库中创建 `rules/global.md` 或 `RULES.md`，将下方的 `owner/repo` 替换为仓库名，在每台机器上执行一次。
+
+```sh
+./aprefs apply owner/repo --auto-sync
+```
+
+确认前请检查规则正文和目标路径。确认后，aprefs 会写入**真实的全局指令文件**，并自动应用该来源后续的变更。如果想逐次审阅，请省略 `--auto-sync`，每次先用 `diff` 查看差异，再运行 `sync`。也可以用 `--ref <sha>` 固定到某个提交。只想体验时，可参考[隔离试用指南](docs/guide.md#isolated-evaluation)。
+
+同步公开仓库的规则无需 Node.js 或 Git。定时任务使用独立保存的原生程序，不会自行升级。npm 发布后，可使用 `npx aprefs apply owner/repo --auto-sync`。
+
+## 日常使用
+
+```sh
 ./aprefs status
-```
-
-第一条 `apply` 仅预览变更，第二条 `apply` 在确认后会写入你的**真实全局配置**。如果只想隔离试用，请按[隔离评估指南](docs/guide.md#isolated-evaluation)设置临时用户目录。原生规则同步不需要 Node.js，读取公开仓库也不需要 Git。
-
-## 多台机器同步
-
-在你信任的 GitHub 仓库中创建 `rules/global.md` 或 `RULES.md`（参考[示例](examples/rules/global.md)），然后在每台机器上执行以下命令（将 `owner/repo` 替换为实际仓库）：
-
-```sh
-./aprefs apply owner/repo --auto-sync --with-skills
-```
-
-npm 发布后，也可直接使用 `npx aprefs apply owner/repo --auto-sync --with-skills` 或 `npm install -g aprefs`。
-
-- **手动或自动同步**：省略 `--auto-sync` 即仅手动同步。开启后，系统用户任务默认每小时运行一次本地原生二进制副本——无常驻后台进程、不依赖 `npx` 缓存，也不会自动升级程序。
-- **安全与信任边界**：自动同步意味着信任未来的上游变更，而这些指令会影响 Agent 的后续行为。建议确认前先审查规则内容，必要时用 `--ref <commit>` 固定到具体提交。
-- **单向且可逆**：默认仅托管标记块内的内容，标记块外可自由编辑；传入 `--whole-file` 可显式接管整个文件。`status` 仅反映磁盘文件状态，不保证 Agent 已重新加载。
-- **冲突保护**：目标文件缺失或托管块内存在本地修改时，会阻止更新该目标（即使上游版本未变），其余正常目标仍可继续同步。
-- **Skills 仅做只读检查**：不需要 Skills（[`vercel-labs/skills`](https://github.com/vercel-labs/skills)）时可省略 `--with-skills`（后续也可用 `--with-skills=false` 关闭）。当前仅支持全局安装的 `skills@1.12.2`；由于该版本的非交互更新必须自动确认（`--yes`），可能放行高危安全审计告警，因此 `aprefs` 仅检查同源全局 Skills 状态，不安装、更新或删除。
-
-## 日常命令
-
-```sh
 ./aprefs diff
 ./aprefs sync
 ./aprefs doctor
-./aprefs restore --dry-run
-./aprefs uninstall
 ```
 
-发生冲突时，先用 `diff` 查看并另存需要保留的本地改动。`restore` 会先停止自动同步，再将有冲突的目标还原到最近一次同步的内容，其余正常目标回退到上一版本。`uninstall` 会拒绝未解决的冲突；确认无冲突后（或使用 `restore --original`）会解除托管，保留标记外笔记、本地备份和独立安装的 Skills。
+`status` 只检查本机文件，必要时请重启编程助手并核实规则是否加载。默认只管理标记区块。如需接管整个文件，请在首次应用时指定 `--whole-file`。
+
+**恢复规则** — 先另存需要保留的本地修改，再用 `./aprefs restore --agent codex` 单独修复 Codex。需要回退到上一版时用 `rollback`，解除托管时用 `uninstall`。这些操作在修改文件时会关闭自动同步。如果系统任务清理失败，可用 `./aprefs sync --disable` 重试清理。
+
+**检查 Skills** — 对 GitHub 来源运行 `apply` 时加上 `--with-skills`，即可检查同一仓库中已全局安装的 [Skills](https://github.com/vercel-labs/skills)。检查需要兼容的 Skills CLI。更新由你手动执行，方便先审阅安全告警。参见[兼容性与本地基线](docs/guide.md#skills)。
 
 [贡献指南](CONTRIBUTING.md) · [MIT](LICENSE)

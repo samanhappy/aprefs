@@ -96,7 +96,7 @@ func TestLifecycle(t *testing.T) {
 	if !strings.Contains(content(t, target), "second") {
 		t.Fatal("restore current")
 	}
-	cli(t, 0, "restore", "--yes")
+	cli(t, 0, "rollback", "--yes")
 	if !strings.Contains(content(t, target), "first") {
 		t.Fatal("restore previous")
 	}
@@ -145,7 +145,7 @@ func TestPartialConflict(t *testing.T) {
 	cli(t, 3, "sync")
 	write(t, src, "new")
 	cli(t, 3, "sync")
-	if exists(p) || !strings.Contains(content(t, filepath.Join(h, ".gemini/config/GEMINI.md")), "new") {
+	if exists(p) || !strings.Contains(content(t, filepath.Join(h, ".gemini/GEMINI.md")), "new") {
 		t.Fatal("partial sync")
 	}
 	cli(t, 0, "restore", "-y")

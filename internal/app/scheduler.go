@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"html"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strconv"
@@ -18,6 +17,7 @@ type Schedule struct {
 	Enabled         bool
 	Interval, Error string
 	Installed       bool
+	Registered      bool
 	BinaryHash      string
 	Files           map[string]string `json:",omitempty"`
 }
@@ -119,12 +119,10 @@ func (s *Schedule) configure(ctx context.Context, home string, interval time.Dur
 	if !s.Installed && active == nil {
 		return errors.New("scheduler name already in use")
 	}
-	if s.Installed && s.Enabled && active != nil && runtime.GOOS != "linux" {
-		if _, err := exec.LookPath(j.query[0]); err != nil {
-			return errors.New("scheduler unavailable; restore scheduler access before unregistering")
-		}
+	if s.Installed && active != nil && runtime.GOOS != "linux" && (s.Registered || s.Enabled) {
+		return errors.New("cannot verify registration; restore scheduler access and retry")
 	}
-	if s.Installed && (active == nil || runtime.GOOS == "linux" && s.Enabled) {
+	if s.Installed && (active == nil || runtime.GOOS == "linux") {
 		if _, err := j.call(ctx, r, j.remove); err != nil {
 			// On Linux, a user may have already manually disabled the timer.
 			if runtime.GOOS != "linux" || active == nil {
@@ -132,13 +130,14 @@ func (s *Schedule) configure(ctx context.Context, home string, interval time.Dur
 			}
 		}
 	}
+	s.Registered = false
 	if !enable {
 		for path := range j.files {
 			if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
 				return err
 			}
 		}
-		if runtime.GOOS == "linux" && s.Enabled {
+		if runtime.GOOS == "linux" {
 			if _, err := r(ctx, "systemctl", "--user", "daemon-reload"); err != nil {
 				return errors.New("reload user systemd and retry")
 			}
@@ -182,7 +181,29 @@ func (s *Schedule) configure(ctx context.Context, home string, interval time.Dur
 			return fmt.Errorf("%s registration failed; check user scheduler or use manual sync", cmd[0])
 		}
 	}
+	s.Registered = true
 	s.Enabled = true
 	s.Error = ""
 	return nil
+}
+
+// Persist revocation under the sync lock before touching the OS. A stale
+// registration must never authorize a background sync. Cleanup failures are
+// retryable and must not prevent recovery of the user's instructions.
+func stopSchedule(ctx context.Context, d store, home string, s *State, runner runner) (cleanup, persistence error) {
+	if s.Schedule.Enabled {
+		s.Schedule.Registered = true
+	}
+	s.Schedule.Enabled = false
+	if err := d.save(s); err != nil {
+		return nil, err
+	}
+	if !s.Schedule.Installed {
+		return nil, nil
+	}
+	cleanup = s.Schedule.configure(ctx, home, 0, false, runner)
+	if cleanup != nil {
+		s.Schedule.Error = cleanup.Error()
+	}
+	return cleanup, d.save(s)
 }
