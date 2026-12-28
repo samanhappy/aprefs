@@ -1,0 +1,28 @@
+SECURITY.md
+  h_18676a549cd52a 9
+docs/guide.md
+  h_18676a549cd52a 80
+internal/app/engine.go
+  h_18676a549cd52a 591-593
+internal/app/skills.go
+  h_18676a549cd52a 959-962,970,1112-1115,1126
+internal/app/skills_audit.go
+  h_18676a549cd52a 21,83,87,90-95,97-104,286,289-291,326-332
+internal/app/skills_backup.go
+  h_18676a549cd52a 137
+internal/app/skills_manifest.go
+  h_18676a549cd52a 245-248
+internal/app/skills_sync_test.go
+  h_18676a549cd52a 61-66,100-109,616-620
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "3181a8ab228da1bd4fd60e55dc935407985812c5",
+  "prompts": {},
+  "humans": {
+    "h_18676a549cd52a": {
+      "author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}
