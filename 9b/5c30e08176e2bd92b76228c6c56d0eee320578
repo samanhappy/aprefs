@@ -1,0 +1,46 @@
+.gitignore
+  h_18676a549cd52a 1-5
+LICENSE
+  h_18676a549cd52a 1-21
+cmd/aprefs/main.go
+  h_18676a549cd52a 1-8
+go.mod
+  h_18676a549cd52a 1-11
+go.sum
+  h_18676a549cd52a 1-12
+internal/app/agents.go
+  h_18676a549cd52a 1-85
+internal/app/cli.go
+  h_18676a549cd52a 1-259
+internal/app/engine.go
+  h_18676a549cd52a 1-309
+internal/app/engine_test.go
+  h_18676a549cd52a 1-207
+internal/app/files.go
+  h_18676a549cd52a 1-168
+internal/app/integrations_test.go
+  h_18676a549cd52a 1-100
+internal/app/plan.go
+  h_18676a549cd52a 1-166
+internal/app/scheduler.go
+  h_18676a549cd52a 1-185
+internal/app/skills.go
+  h_18676a549cd52a 1-154
+internal/app/source.go
+  h_18676a549cd52a 1-210
+internal/app/source_test.go
+  h_18676a549cd52a 1-86
+internal/app/state.go
+  h_18676a549cd52a 1-162
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "9b5c30e08176e2bd92b76228c6c56d0eee320578",
+  "prompts": {},
+  "humans": {
+    "h_18676a549cd52a": {
+      "author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}
