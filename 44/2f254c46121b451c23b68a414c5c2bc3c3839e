@@ -1,0 +1,16 @@
+.gitattributes
+  h_18676a549cd52a 1
+.github/workflows/ci.yml
+  h_18676a549cd52a 46
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "442f254c46121b451c23b68a414c5c2bc3c3839e",
+  "prompts": {},
+  "humans": {
+    "h_18676a549cd52a": {
+      "author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}
