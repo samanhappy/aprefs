@@ -1,0 +1,40 @@
+README.md
+  h_18676a549cd52a 10,47-61
+README.zh-CN.md
+  h_18676a549cd52a 10,47-61
+docs/cli.md
+  h_18676a549cd52a 23
+docs/guide.md
+  h_18676a549cd52a 11,27-49,53
+internal/app/agents.go
+  h_18676a549cd52a 4,9,11,14-56,61,64-296,298-317,319-340,343-346,348-369,389,391,395-397,399
+internal/app/agents_test.go
+  h_18676a549cd52a 1-471
+internal/app/cli.go
+  h_18676a549cd52a 83,203,212
+internal/app/engine.go
+  h_18676a549cd52a 266,297-310,316-318,321-330,334-339,378-399
+internal/app/engine_test.go
+  h_18676a549cd52a 19-25
+internal/app/plan.go
+  h_18676a549cd52a 6,22-23,29,37,39-47,51,53,61,65,154-156,169-170
+internal/app/resources.go
+  h_18676a549cd52a 1-164
+internal/app/source.go
+  h_18676a549cd52a 106
+internal/app/state.go
+  h_18676a549cd52a 9,19-21,23-35,71,75,81,83-85,87-90,102,105-120,137-142,144-149,178-209,213-215,218,222,225-260,265-267,269
+scripts/smoke.mjs
+  h_18676a549cd52a 11-25,45-48
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "dbce4717280ec6063fda5430251024887e1dfd5e",
+  "prompts": {},
+  "humans": {
+    "h_18676a549cd52a": {
+      "author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}
