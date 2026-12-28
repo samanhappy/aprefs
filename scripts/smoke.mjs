@@ -16,10 +16,14 @@ try {
   const native = resolve(`dist/standalone-${host}${windows ? '.exe' : ''}`);
   assert.equal(execFileSync(native, ['--version'], opts).trim(), version);
   const missing = spawnSync(process.execPath, [resolve('npm/bin/aprefs.js'), '--version'], opts);
-  assert.match(missing.stderr, /include=optional/);
-  const tarballs = ['aprefs', `aprefs-${host}`].map(name => resolve(`dist/${name}-${version}.tgz`));
+  const embedded = host === 'win32-arm64';
+  assert.match(missing.stderr, embedded ? /ENOENT/ : /include=optional/);
+  const packages = embedded ? ['aprefs'] : ['aprefs', `aprefs-${host}`];
+  const tarballs = packages.map(name => resolve(`dist/${name}-${version}.tgz`));
   writeFileSync(join(home, 'package.json'), '{}');
   execFileSync('npm', ['install', '--offline', '--no-audit', '--no-fund', '--ignore-scripts', ...tarballs.map(p => windows ? `"${p}"` : p)], { ...opts, shell: windows, stdio: 'inherit' });
+  assert.deepEqual(readFileSync(join(home, 'node_modules/aprefs/bin/standalone-win32-arm64.exe')),
+    readFileSync(resolve('dist/standalone-win32-arm64.exe')));
   assert.equal(cli('--version').trim(), version);
   assert.match(cli('--help'), /Your agent preferences/);
   const src = join(home, 'my rules.md');

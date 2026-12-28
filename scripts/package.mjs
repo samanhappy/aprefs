@@ -21,10 +21,13 @@ function pack(dir) {
   const name = execFileSync('npm', args, { cwd: dir, shell: process.platform === 'win32', encoding: 'utf8' }).trim();
   checksum(name);
 }
-for (const [name, version] of Object.entries(pkg.optionalDependencies)) {
+// Windows ARM64 ships in the launcher so every host uses the same npm entry point.
+const bundled = 'aprefs-win32-arm64';
+const targets = { ...pkg.optionalDependencies, [bundled]: pkg.version };
+for (const [name, version] of Object.entries(targets)) {
   if (version !== pkg.version) throw Error('Package versions must match');
   const [, os, cpu] = name.split('-');
-  if (process.argv.includes('--host') && (os !== process.platform || cpu !== process.arch)) continue;
+  if (name !== bundled && process.argv.includes('--host') && (os !== process.platform || cpu !== process.arch)) continue;
   const dir = join(out, name);
   mkdirSync(join(dir, 'bin'), { recursive: true });
   const ext = os === 'win32' ? '.exe' : '';
@@ -36,6 +39,7 @@ for (const [name, version] of Object.entries(pkg.optionalDependencies)) {
   const standalone = `${name}${ext}`.replace(/^aprefs-/, 'standalone-');
   copyFileSync(binary, join(out, standalone));
   checksum(standalone);
+  if (name === bundled) continue;
   writeFileSync(join(dir, 'package.json'), JSON.stringify({ name, version, os: [os], cpu: [cpu], license: pkg.license, repository: pkg.repository, files: ['bin'] }, null, 2));
   copyFileSync('LICENSE', join(dir, 'LICENSE'));
   pack(dir);
@@ -44,6 +48,8 @@ const main = join(out, 'aprefs');
 mkdirSync(join(main, 'bin'), { recursive: true });
 for (const path of ['LICENSE', 'README.md', 'npm/package.json', 'npm/bin/aprefs.js']) copyFileSync(path, join(main, path.replace(/^npm\//, '')));
 chmodSync(join(main, 'bin/aprefs.js'), 0o755);
+const embedded = 'standalone-win32-arm64.exe';
+copyFileSync(join(out, embedded), join(main, 'bin', embedded));
 pack(main);
 writeFileSync(join(out, 'SHA256SUMS'), hashes.sort().join('\n') + '\n');
 console.log(`Built ${hashes.length} artifacts in ${out}`);
