@@ -1,0 +1,14 @@
+.github/workflows/release.yml
+  h_18676a549cd52a 29
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "23c37de1d0cc34b6bc63651a1ac55949dfb44f55",
+  "prompts": {},
+  "humans": {
+    "h_18676a549cd52a": {
+      "author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}
