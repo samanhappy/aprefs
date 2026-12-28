@@ -622,6 +622,7 @@ func (s *Skills) syncManaged(ctx context.Context, d store, home string, o option
 	}
 
 	var views []SkillView
+	var errs []error
 	bySource := map[string][]candidate{}
 	var sourceOrder []string
 
@@ -665,6 +666,8 @@ func (s *Skills) syncManaged(ctx context.Context, d store, home string, o option
 		dir := skillInstallDir(home, item)
 		hash, hashErr := treeHashDir(dir)
 		if hashErr != nil {
+			msg := "cannot verify local skill directory: " + hashErr.Error()
+			errs = append(errs, fmt.Errorf("%s: %s", item.Name, msg))
 			views = append(views, SkillView{
 				Name:       item.Name,
 				Source:     item.Source,
@@ -672,12 +675,12 @@ func (s *Skills) syncManaged(ctx context.Context, d store, home string, o option
 				Agents:     item.AgentIDs,
 				Policy:     policy,
 				Status:     "failed",
-				Detail:     "cannot verify local skill directory: " + hashErr.Error(),
+				Detail:     msg,
 				HasBackup:  rec.Previous != nil,
 			})
 			if !o.dry {
 				rec.LastStatus = "failed"
-				rec.LastError = hashErr.Error()
+				rec.LastError = msg
 				s.Records[item.Name] = rec
 			}
 			continue
@@ -723,7 +726,6 @@ func (s *Skills) syncManaged(ctx context.Context, d store, home string, o option
 		bySource[item.Source] = append(bySource[item.Source], candidate{item: item, dir: dir, hash: hash})
 	}
 
-	var errs []error
 	updatedCount, upToDateCount, outdatedCount, blockedCount, failedCount := 0, 0, 0, 0, 0
 	for _, v := range views {
 		switch v.Status {
