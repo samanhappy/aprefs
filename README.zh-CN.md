@@ -7,7 +7,7 @@
 [English](README.md) · [命令参考](docs/cli.md) · [安装与排错](docs/guide.md) · [安全说明](SECURITY.md)
 
 - **一处维护** — 用[普通 Markdown](examples/rules/global.md) 编写全局规则，无需额外编写 aprefs 配置文件。
-- **跨工具使用** — Claude Code、Codex 和 Antigravity 共享规则，各自保留本地笔记，项目指令不受影响。
+- **跨工具使用** — 支持 Claude Code、Codex、Antigravity、Gemini CLI、OpenCode、GitHub Copilot CLI、Windsurf 和 DeepSeek Harness，各自保留本地笔记，项目指令不受影响；共享同一全局文件（如 Antigravity 与 Gemini CLI 共用 `~/.gemini/GEMINI.md`）时自动去重写入、备份与卸载。
 - **自动同步** — 按需开启系统定时任务，默认每小时更新一次。无需常驻进程、注册 aprefs 账号或自建服务。
 - **冲突保护** — 如果你手动修改了某个工具的托管区块，aprefs 会暂停更新该工具，其他工具仍可正常同步。
 
@@ -43,5 +43,20 @@ npx aprefs doctor
 **恢复规则** — 先另存需要保留的本地修改，再用 `npx aprefs restore --agent codex` 单独修复 Codex。需要回退到上一版时用 `rollback`，解除托管时用 `uninstall`。这些操作在修改文件时会关闭自动同步。如果系统任务清理失败，可用 `npx aprefs sync --disable` 重试清理。
 
 **检查 Skills** — 对 GitHub 来源运行 `apply` 时加上 `--with-skills`，即可检查同一仓库中已全局安装的 [Skills](https://github.com/vercel-labs/skills)。检查需要兼容的 Skills CLI。更新由你手动执行，方便先审阅安全告警。参见[兼容性与本地基线](docs/guide.md#skills)。
+
+## 支持的 Agent
+
+| Agent | `--agent` 名称（别名） | 全局规则路径 | 环境变量覆盖 |
+| --- | --- | --- | --- |
+| [Claude Code](https://code.claude.com/docs/en/memory) | `claude-code` (`claude`) | `~/.claude/CLAUDE.md` | `CLAUDE_CONFIG_DIR` |
+| [Codex](https://developers.openai.com/codex/guides/agents-md/) | `codex` | `~/.codex/AGENTS.md` | `CODEX_HOME` |
+| [Antigravity](https://antigravity.google/docs/rules/) | `antigravity` (`agy`) | `~/.gemini/GEMINI.md` | — |
+| [Gemini CLI](https://geminicli.com/docs/cli/gemini-md/) | `gemini-cli` (`gemini`) | `~/.gemini/GEMINI.md` | `GEMINI_CLI_HOME`（`<dir>/.gemini`） |
+| [OpenCode](https://opencode.ai/docs/rules/) | `opencode` (`open-code`) | `~/.config/opencode/AGENTS.md` | `OPENCODE_CONFIG_DIR`、`XDG_CONFIG_HOME` |
+| [GitHub Copilot CLI](https://docs.github.com/en/copilot/how-tos/copilot-cli/customize-copilot/add-custom-instructions) | `copilot-cli` (`copilot`, `github-copilot`, `github-copilot-cli`) | `~/.copilot/copilot-instructions.md` | `COPILOT_HOME` |
+| [Windsurf](https://docs.windsurf.com/windsurf/cascade/memories) | `windsurf` | `~/.codeium/windsurf/memories/global_rules.md` | — |
+| [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness/blob/master/packages/context/agent-instructions/README.md) | `deepseek-harness` (`dsh`, `deepseek`) | `~/.dsh/AGENTS.md` | `DSH_HOME` |
+
+共享路径处理、隐式回退、长度限制、验证状态以及暂缓支持的工具（如 Cursor）说明，请参见 [Agent 兼容性](docs/guide.md#agent-compatibility)。
 
 [贡献指南](CONTRIBUTING.md) · [MIT](LICENSE)

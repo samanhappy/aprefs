@@ -103,7 +103,7 @@ func validRules(text string) error {
 		return errors.New("expected nonempty UTF-8 Markdown up to 256 KiB without aprefs markers or control bytes")
 	}
 	if line := findImportLine(text); line > 0 {
-		return fmt.Errorf("line %d: remove @ imports or mentions from shared rules; Claude may load external files", line)
+		return fmt.Errorf("line %d: remove @ imports or mentions from shared rules; Claude Code and Gemini CLI may load external files", line)
 	}
 	return nil
 }

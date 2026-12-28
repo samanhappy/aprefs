@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"time"
 )
 
@@ -15,8 +16,23 @@ type Target struct {
 }
 type pending struct {
 	Name, Before, After string
-	Next                *Target
+	Next                *Target           `json:",omitempty"`
+	NextTargets         map[string]Target `json:",omitempty"`
+	Remove              []string          `json:",omitempty"`
 }
+
+func (j *pending) isMulti() bool {
+	return len(j.NextTargets) > 0 || len(j.Remove) > 0
+}
+
+func (j *pending) targetsPath(agentName, path string) bool {
+	if !j.isMulti() {
+		return j.Name == agentName && j.Next != nil && j.Next.Path == path
+	}
+	t, ok := j.NextTargets[agentName]
+	return ok && t.Path == path
+}
+
 type State struct {
 	Schema                              int
 	Source                              Source
@@ -52,22 +68,26 @@ func (d store) load(agents []agent, background bool) (*State, error) {
 	} else if len(s.Targets) > 0 || s.Pending != nil {
 		return nil, errors.New("state lacks source")
 	}
+	home := filepath.Dir(string(d))
 	paths := map[string]string{}
 	for i, a := range agents {
 		// User schedulers need not inherit the shell's custom agent homes.
-		if background && s.Schedule.Enabled && a.Name != "antigravity" {
+		if background && s.Schedule.Enabled && a.spec.AllowBackgroundPathRestore {
 			path := s.Targets[a.Name].Path
 			if filepath.Base(path) == filepath.Base(a.Path) && filepath.Clean(path) == path && filepath.IsAbs(path) {
 				agents[i].Path = path
 			}
 		}
-		// Keep existing installations on their recorded path until explicit
+		// Keep existing installations on their recorded legacy path until explicit
 		// removal. Moving a managed section silently could load it twice.
-		if a.Name == "antigravity" {
-			legacy := filepath.Join(filepath.Dir(a.Path), "config", "GEMINI.md")
-			if s.Targets[a.Name].Path == legacy || (s.Pending != nil && s.Pending.Name == a.Name && s.Pending.Next != nil && s.Pending.Next.Path == legacy) {
+		for _, rel := range a.spec.LegacyRelPaths {
+			legacy := filepath.Join(home, filepath.FromSlash(rel))
+			if s.Targets[a.Name].Path == legacy || (s.Pending != nil && s.Pending.targetsPath(a.Name, legacy)) {
 				agents[i].Path = legacy
-				agents[i].Warnings = append(a.Warnings, "Legacy CLI target. To migrate for IDE support, uninstall and reapply after reviewing local notes.")
+				if a.spec.LegacyNote != "" {
+					agents[i].Warnings = appendUniqueWarning(agents[i].Warnings, a.spec.LegacyNote)
+				}
+				break
 			}
 		}
 		paths[a.Name] = agents[i].Path
@@ -79,8 +99,24 @@ func (d store) load(agents []agent, background bool) (*State, error) {
 	}
 	if j := s.Pending; j != nil {
 		p := paths[j.Name]
-		if !filepath.IsAbs(p) || j.Next != nil && j.Next.Path != p {
+		if !filepath.IsAbs(p) {
 			return nil, errors.New("pending target mismatch")
+		}
+		if !j.isMulti() {
+			if j.Next != nil && j.Next.Path != p {
+				return nil, errors.New("pending target mismatch")
+			}
+		} else {
+			for name, t := range j.NextTargets {
+				if paths[name] != p || t.Path != p {
+					return nil, errors.New("pending target mismatch")
+				}
+			}
+			for _, name := range j.Remove {
+				if paths[name] != p {
+					return nil, errors.New("pending target mismatch")
+				}
+			}
 		}
 		f, err := read(p)
 		if err != nil {
@@ -98,10 +134,19 @@ func (d store) load(agents []agent, background bool) (*State, error) {
 	return s, nil
 }
 func (s *State) finish(j *pending) {
-	if j.Next == nil {
-		delete(s.Targets, j.Name)
+	if !j.isMulti() {
+		if j.Next == nil {
+			delete(s.Targets, j.Name)
+		} else {
+			s.Targets[j.Name] = *j.Next
+		}
 	} else {
-		s.Targets[j.Name] = *j.Next
+		for _, name := range j.Remove {
+			delete(s.Targets, name)
+		}
+		for name, t := range j.NextTargets {
+			s.Targets[name] = t
+		}
 	}
 	s.Pending = nil
 }
@@ -130,35 +175,98 @@ func (d store) put(kind, text string) error {
 	return atomic(p, []byte(text), 0600)
 }
 func (d store) write(s *State, p plan) error {
-	if p.old != p.newFile && p.old.Exists {
-		if err := d.put("backups", p.old.Text); err != nil {
+	return d.writeGroup(s, targetGroup{Path: filepath.Clean(p.Path), Plans: []*plan{&p}}, p.next == nil)
+}
+
+func (d store) writeGroup(s *State, g targetGroup, removing bool) error {
+	if len(g.Plans) == 0 {
+		return nil
+	}
+	primary := g.Plans[0]
+	existingOwners := sharedOwners(s, primary.Path)
+
+	if removing {
+		selected := make([]string, 0, len(g.Plans))
+		for _, p := range g.Plans {
+			selected = append(selected, p.Name)
+		}
+		var remaining []string
+		for _, owner := range existingOwners {
+			if !slices.Contains(selected, owner) {
+				remaining = append(remaining, owner)
+			}
+		}
+		// Never delete or strip a shared file while another managed agent still owns it.
+		if len(remaining) > 0 {
+			for _, name := range selected {
+				delete(s.Targets, name)
+			}
+			return d.save(s)
+		}
+	}
+
+	if primary.old != primary.newFile && primary.old.Exists {
+		if err := d.put("backups", primary.old.Text); err != nil {
 			return err
 		}
 	}
-	if p.next != nil && p.next.Original != "" {
-		if _, owned := s.Targets[p.Name]; !owned {
-			if err := d.put("originals", p.old.Text); err != nil {
-				return err
-			}
+	if !removing && primary.next != nil && primary.next.Original != "" && len(existingOwners) == 0 {
+		if err := d.put("originals", primary.old.Text); err != nil {
+			return err
 		}
 	}
-	current, err := read(p.Path)
+	current, err := read(primary.Path)
 	if err != nil {
 		return err
 	}
-	if current != p.old {
+	if current != primary.old {
 		return errors.New("target changed after preview; retry")
 	}
-	j := &pending{p.Name, p.old.id(), p.newFile.id(), p.next}
+
+	var j *pending
+	if removing {
+		if len(g.Plans) == 1 {
+			j = &pending{Name: primary.Name, Before: primary.old.id(), After: primary.newFile.id()}
+		} else {
+			removeNames := make([]string, 0, len(g.Plans))
+			for _, p := range g.Plans {
+				removeNames = append(removeNames, p.Name)
+			}
+			j = &pending{Name: primary.Name, Before: primary.old.id(), After: primary.newFile.id(), Remove: removeNames}
+		}
+	} else {
+		nextTargets := make(map[string]Target, len(g.Plans))
+		for _, p := range g.Plans {
+			if p.next != nil {
+				nextTargets[p.Name] = *p.next
+			}
+		}
+		// Keep unselected peer owners sharing the same physical file in sync on disk changes
+		// (e.g. restore --agent antigravity when gemini-cli also shares ~/.gemini/GEMINI.md).
+		if primary.old != primary.newFile && primary.next != nil {
+			for _, owner := range existingOwners {
+				if _, ok := nextTargets[owner]; !ok {
+					nextTargets[owner] = *primary.next
+				}
+			}
+		}
+		if len(nextTargets) == 1 {
+			t := nextTargets[primary.Name]
+			j = &pending{Name: primary.Name, Before: primary.old.id(), After: primary.newFile.id(), Next: &t}
+		} else {
+			j = &pending{Name: primary.Name, Before: primary.old.id(), After: primary.newFile.id(), NextTargets: nextTargets}
+		}
+	}
+
 	s.Pending = j
 	if err := d.save(s); err != nil {
 		return err
 	}
-	if p.old != p.newFile {
-		if !p.newFile.Exists {
-			err = os.Remove(p.Path)
+	if primary.old != primary.newFile {
+		if !primary.newFile.Exists {
+			err = os.Remove(primary.Path)
 		} else {
-			err = atomic(p.Path, []byte(p.newFile.Text), p.newFile.Mode)
+			err = atomic(primary.Path, []byte(primary.newFile.Text), primary.newFile.Mode)
 		}
 		if err != nil {
 			return err

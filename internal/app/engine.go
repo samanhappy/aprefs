@@ -263,6 +263,7 @@ func inspectEnvironment(ctx context.Context, d store, home string, s *State, r *
 				}
 			}
 		}
+		annotateDiscoverySharedPaths(agents)
 		r.Discovery = agents
 		if skillsCLI() == "" {
 			r.Notes = append(r.Notes, "Optional Skills CLI not on PATH")
@@ -293,23 +294,49 @@ func writeTargets(ctx context.Context, d store, s *State, r *report, o options) 
 	if !o.skillsOnly {
 		s.LastError = "operation interrupted; retry " + o.cmd
 	}
-	for _, p := range r.Agents {
-		if p.problem != nil || (o.cmd == "restore" || o.cmd == "rollback") && p.old == p.newFile {
+	removing := o.cmd == "uninstall" || o.original
+	for _, g := range groupPlansByPath(r.Agents) {
+		hasProblem := false
+		allUnchanged := true
+		for _, p := range g.Plans {
+			if p.problem != nil {
+				hasProblem = true
+				break
+			}
+			if p.old != p.newFile {
+				allUnchanged = false
+			}
+		}
+		if hasProblem || (o.cmd == "restore" || o.cmd == "rollback") && !removing && allUnchanged {
 			continue
 		}
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		if p.next != nil {
-			if err := d.put("cache", p.body()); err != nil {
+		primary := g.Plans[0]
+		if !removing && primary.next != nil {
+			if err := d.put("cache", primary.body()); err != nil {
 				return err
 			}
-			if prev, ok := s.Targets[p.Name]; ok && prev == *p.next && p.old == p.newFile {
+			needsUpdate := primary.old != primary.newFile
+			if !needsUpdate {
+				for _, p := range g.Plans {
+					if prev, ok := s.Targets[p.Name]; !ok || p.next == nil || prev != *p.next {
+						needsUpdate = true
+						break
+					}
+				}
+			}
+			if !needsUpdate {
 				continue
 			}
 		}
-		if err := d.write(s, p); err != nil {
-			return fmt.Errorf("%s: %w", p.Name, err)
+		if err := d.writeGroup(s, g, removing); err != nil {
+			names := make([]string, 0, len(g.Plans))
+			for _, p := range g.Plans {
+				names = append(names, p.Name)
+			}
+			return fmt.Errorf("%s: %w", strings.Join(names, ","), err)
 		}
 	}
 	return nil
@@ -347,6 +374,28 @@ func (d store) planTargets(s *State, r *report, o options, agents []agent, selec
 				conflicts = true
 			}
 			r.Agents = append(r.Agents, p)
+		}
+		annotateSharedPaths(r.Agents, s)
+		if (o.cmd == "restore" || o.cmd == "rollback") && !o.original {
+			for _, g := range groupPlansByPath(r.Agents) {
+				primary := g.Plans[0]
+				if primary.problem != nil || primary.old == primary.newFile {
+					continue
+				}
+				selectedInGroup := map[string]bool{}
+				for _, p := range g.Plans {
+					selectedInGroup[p.Name] = true
+				}
+				var peers []string
+				for _, owner := range sharedOwners(s, g.Path) {
+					if !selectedInGroup[owner] {
+						peers = append(peers, owner)
+					}
+				}
+				if len(peers) > 0 {
+					r.Notes = append(r.Notes, fmt.Sprintf("Shared file %s is also managed by %s; their recorded state will be updated too.", g.Path, strings.Join(peers, ", ")))
+				}
+			}
 		}
 	}
 	return conflicts, nil
