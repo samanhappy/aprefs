@@ -1,0 +1,16 @@
+internal/app/cli.go
+  h_18676a549cd52a 20
+npm/package.json
+  h_18676a549cd52a 3,17-21
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "bee86b572ce8140b71b184e38308b961adcd1c7a",
+  "prompts": {},
+  "humans": {
+    "h_18676a549cd52a": {
+      "author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}
