@@ -66,11 +66,35 @@ Scheduled processes may not inherit your interactive shell `PATH`, Node.js, GitH
 
 ## Skills
 
-Install the official [Skills CLI](https://github.com/vercel-labs/skills) separately (`npm install -g skills@1.12.2`, Node >=22.20) in a stable location on `PATH`. `aprefs` accepts stable 1.12.x patches starting at 1.12.2 and runs `skills check -g --source owner/repo --json`, accepting only matching global rows. Because the global CLI report does not guarantee detection of local edits, `aprefs` records the first observed canonical `~/.agents/skills/<name>` tree as its local baseline (later changes include legitimate manual upgrades). Legacy copies, symlinks, alternative layouts, and Windows batch-only launchers may not be verifiable. `aprefs` never scans projects or edits `.skill-lock.json`.
+Install the official [Skills CLI](https://github.com/vercel-labs/skills) separately (`npm install -g skills@1.12.2`, Node >=22.20) in a stable location on `PATH`. `aprefs` accepts stable 1.12.x patches starting at 1.12.2 and works directly with existing global `npx skills` installations across multiple repositories, partial installs, and per-skill agent mappings without directory migration or extra config files.
 
-After a manual upgrade, inspect the affected local files before running `aprefs sync --skills-only --accept-baseline`. This resets the comparison point for **all checked Skills** from the selected repository, including any intentional local edits. No new baseline is saved for an invalid or incomplete report. This does not install anything or approve an upstream audit.
+### Two modes: read-only check vs. authorized auto-sync
 
-Updates remain manual: review findings and run the upstream `skills` CLI interactively. Non-interactive machine-readable updates require `--yes`, which can approve critical audit findings, so `aprefs` never passes approval, audit bypass, discovery, or pruning flags. A failed Skills check is reported separately; rule sync continues to work without Node.js.
+- **Read-only check mode** (`aprefs apply owner/repo --with-skills`): backward-compatible monitoring only. Runs `skills check -g --source owner/repo --json` and tracks local baselines without modifying skills.
+- **Audit-gated auto-sync mode** (`aprefs skills sync`, `aprefs skills sync --enable`, or `aprefs apply owner/repo --auto-sync --with-skills --skills-sync`): requires explicit user confirmation (or `--yes`). Can run independently without configuring Rules, or alongside Rules on the shared OS scheduler.
+
+### Security audit gate and upstream CLI boundaries
+
+Upstream `skills update --json` requires `-y`, which bypasses even critical `skills.sh` audit findings in `vercel-labs/skills`, and `skills` fails open when audit requests fail or telemetry is disabled. To close this gap without reimplementing a package manager:
+
+1. **Pre-update audit gate:** Before invoking `skills update -g <name>`, `aprefs` queries GitHub repository visibility and `skills.sh` security audit endpoints directly (`fail-closed`). Any flagged finding (`medium`, `high`, `critical`, `warn`, `fail`, or `alerts > 0`) **always pauses the update** (`audit_blocked`)—neither `--yes` nor `--allow-unaudited` can bypass flagged findings.
+2. **Unverified or private sources:** When `skills.sh` is unreachable, has no audit record, or does not index a private/non-GitHub repository, updates pause by default (`audit_unverified`). After manual review, you can opt in with `--allow-unaudited` (which still never bypasses flagged findings).
+3. **Local modification protection:** Because `skills` does not track content hashes for global skills, `aprefs` maintains per-skill SHA-256 tree baselines. Local edits pause updates (`modified`) until you run `aprefs skills sync --accept-baseline` (or `aprefs sync --skills-only --accept-baseline` in check mode).
+4. **Backups, auto-recovery, and rollback:** Before updating a skill, `aprefs` snapshots the skill directory under `~/.aprefs/skill-backups/` along with its `.skill-lock.json` entry. If `skills update` fails mid-way, `aprefs` automatically restores the pre-update snapshot. You can also roll back explicitly with `aprefs skills rollback [skill...]`. During normal sync, `aprefs` delegates all writes to the official `skills` CLI so `npx skills list`, `check`, `update`, and `remove` stay fully compatible.
+5. **Strict scope:** `aprefs` never passes `--discover` or `--prune` to `skills update`, never auto-installs newly added upstream skills, never auto-deletes local skills, and never executes upstream repository scripts.
+
+### Cross-machine restore
+
+Export a portable manifest on one machine and restore it on another:
+
+```sh
+aprefs skills export --out skills.json
+# On another machine:
+aprefs skills restore skills.json --dry-run
+aprefs skills restore skills.json --yes
+```
+
+Exported manifests include only reproducible source metadata, skill selections, ref/commit/hash info, and target agent IDs—never absolute paths, tokens, caches, or runtime state. Machine-local path skills are skipped during export.
 
 ## Troubleshooting
 

@@ -20,7 +20,7 @@ type ResourceDescriptor struct {
 
 var registeredResources = []ResourceDescriptor{
 	{Kind: ResourceRules, Description: "Global agent instruction Markdown files"},
-	{Kind: ResourceSkills, Description: "Installed global Skills check-only monitoring", CheckOnly: true},
+	{Kind: ResourceSkills, Description: "Installed global Skills monitoring, audit-gated sync, and portable restore"},
 }
 
 // targetGroup groups one or more agent plans that resolve to the same physical file path.

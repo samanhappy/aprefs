@@ -42,7 +42,17 @@ npx aprefs doctor
 
 **恢复规则** — 先另存需要保留的本地修改，再用 `npx aprefs restore --agent codex` 单独修复 Codex。需要回退到上一版时用 `rollback`，解除托管时用 `uninstall`。这些操作在修改文件时会关闭自动同步。如果系统任务清理失败，可用 `npx aprefs sync --disable` 重试清理。
 
-**检查 Skills** — 对 GitHub 来源运行 `apply` 时加上 `--with-skills`，即可检查同一仓库中已全局安装的 [Skills](https://github.com/vercel-labs/skills)。检查需要兼容的 Skills CLI。更新由你手动执行，方便先审阅安全告警。参见[兼容性与本地基线](docs/guide.md#skills)。
+**自动同步与跨机器恢复 Skills** — 兼容已有 `npx skills` 全局安装，支持多来源、部分安装、安全审计门禁、本地修改保护、更新前备份与回滚，以及可移植清单导出与恢复（可独立于 Rules 使用，也可与 Rules 组合）：
+
+```sh
+npx aprefs skills list
+npx aprefs skills sync --dry-run
+npx aprefs skills sync --enable
+npx aprefs skills export --out skills.json
+npx aprefs skills restore skills.json --dry-run
+```
+
+在 `apply` 上使用 `--with-skills` 默认保持只读检查以向后兼容；如需授权自动更新，请显式使用 `--with-skills --skills-sync` 或运行 `aprefs skills sync --enable`。参见 [Skills 同步、安全审计与恢复](docs/guide.md#skills)。
 
 ## 支持的 Agent
 

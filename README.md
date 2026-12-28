@@ -42,7 +42,17 @@ npx aprefs doctor
 
 **Recover a file.** Save local edits you want to keep, then run `npx aprefs restore --agent codex` to repair just Codex. Use `rollback` to return to the previous snapshot or `uninstall` to remove managed rules. These operations disable automatic sync when they change files. A failed scheduler cleanup can be retried with `npx aprefs sync --disable`.
 
-**Check Skills.** Add `--with-skills` to a GitHub apply to monitor installed global [Skills](https://github.com/vercel-labs/skills) from the same repository. Checks require a compatible Skills CLI. Updates stay manual so you can review audit findings. See [Skills compatibility and baselines](docs/guide.md#skills).
+**Sync and restore Skills.** Manage globally installed [Skills](https://github.com/vercel-labs/skills) with audit-gated auto-sync, local-edit protection, backups/rollback, and portable cross-machine manifests—either standalone or alongside Rules:
+
+```sh
+npx aprefs skills list
+npx aprefs skills sync --dry-run
+npx aprefs skills sync --enable
+npx aprefs skills export --out skills.json
+npx aprefs skills restore skills.json --dry-run
+```
+
+Adding `--with-skills` to `apply` keeps read-only monitoring by default; pass `--with-skills --skills-sync` or run `aprefs skills sync --enable` to explicitly authorize automatic updates. See [Skills sync, audit gate, and restore](docs/guide.md#skills).
 
 ## Supported agents
 
