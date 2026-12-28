@@ -145,7 +145,7 @@ func TestPartialConflict(t *testing.T) {
 	cli(t, 3, "sync")
 	write(t, src, "new")
 	cli(t, 3, "sync")
-	if exists(p) || !strings.Contains(content(t, filepath.Join(h, ".gemini/AGENTS.md")), "new") {
+	if exists(p) || !strings.Contains(content(t, filepath.Join(h, ".gemini/config/GEMINI.md")), "new") {
 		t.Fatal("partial sync")
 	}
 	cli(t, 0, "restore", "-y")

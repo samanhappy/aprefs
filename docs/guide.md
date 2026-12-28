@@ -28,7 +28,7 @@ On Windows build `go build -o aprefs.exe ./cmd/aprefs`; isolate `USERPROFILE` an
 | --- | --- | --- |
 | [Claude Code](https://code.claude.com/docs/en/memory) | `~/.claude/CLAUDE.md` | `claude` or config directory. Honors absolute `CLAUDE_CONFIG_DIR`. User rules, existing imports, organization instructions and memory remain separate. |
 | [Codex](https://developers.openai.com/codex/guides/agents-md/) | `~/.codex/AGENTS.md` | `codex` or config directory. Honors absolute `CODEX_HOME`. A nonempty `AGENTS.override.md` takes priority. Review manually; aprefs never edits it. Project fallback names are not global destinations. |
-| [Antigravity](https://antigravity.google/docs/rules/) | `~/.gemini/AGENTS.md` | `agy` or Antigravity-specific directories. CLI and IDE share documented global options; use `--agent agy` if detection misses an IDE. `GEMINI.md`, either name under `config/`, and `config/rules/*.md` may also apply. Only one destination is written. |
+| [Antigravity](https://antigravity.google/docs/rules/) | `~/.gemini/config/GEMINI.md` | `agy` or Antigravity-specific directories. CLI and IDE share documented global options; use `--agent agy` if detection misses an IDE. `AGENTS.md`, `GEMINI.md`, `config/AGENTS.md`, and `config/rules/*.md` may also apply. Only one destination is written. |
 
 Checked documentation and local version output for Claude Code 2.1.357, Codex 0.172.0 and agy 1.6.1. These checks do not establish prompt loading in every build or IDE. Restart the agent and inspect its effective instructions. Use dedicated absolute config directories, never a project root. Foreground commands refuse changed target paths; restore your original environment to uninstall or migrate.
 
