@@ -1,0 +1,14 @@
+internal/app/skills.go
+  h_18676a549cd52a 625,669-670,678,683
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "4e9c8f044458f45cf74b6b77106173b245af1aab",
+  "prompts": {},
+  "humans": {
+    "h_18676a549cd52a": {
+      "author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}
