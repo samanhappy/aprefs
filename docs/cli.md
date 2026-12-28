@@ -4,7 +4,7 @@
 
 - `--json`: emit a single JSON report object (PascalCase keys; inspect `Agents[].Action`, `Error`, `LastError`, `AutoSync`, `Skills`, and `Notes`). Never prompts for confirmation.
 - `--dry-run`: preview mutating commands without creating state, locks, scheduled tasks, or Skills checks.
-- `-y`, `--yes`: authorize writes in non-interactive sessions. Never overrides local conflicts.
+- `-y`, `--yes`: authorize writes in non-interactive sessions. Sync and rollback still refuse local conflicts. Explicit recovery commands can replace edits.
 
 | Exit | Meaning |
 | --- | --- |
@@ -15,7 +15,7 @@
 
 ## `apply <source>`
 
-Adopt a rule source for global agent instructions or switch an existing source.
+Adopt a rule source for global agent instructions or switch an existing source. Interactive confirmation shows the fetched Markdown once for all targets. The same snapshot is used for the write. Use `apply --dry-run` for a preview or `apply --dry-run --json` for the `Preview` field. Treat previews as private. Normal unattended output omits the body.
 
 - **Source formats:** `./file.md`, `./directory`, `owner/repo`, or `https://github.com/owner/repo`. Use an explicit `./` prefix or full URL if a local path matches `owner/repo`.
 - **Rule discovery:** directories and repositories check `rules/global.md`, then `RULES.md` (never `AGENTS.md`). Override with `--path <relative/file.md>`.
@@ -29,6 +29,7 @@ Adopt a rule source for global agent instructions or switch an existing source.
 
 - `aprefs sync`: run one sync pass, even when scheduling is off.
 - `--rules-only` / `--skills-only`: run only rule synchronization or only the Skills check.
+- `aprefs sync --skills-only --accept-baseline`: explicitly trust the local files for every checked Skill from this source after a manual upgrade. Requires confirmation or `--yes`. Never available in background mode.
 - `aprefs sync --enable [--interval 1h]` / `aprefs sync --disable`: install, update, or remove the native user task without fetching rules (`--interval` requires `--enable`). See [automatic sync](guide.md#automatic-sync).
 
 ## `status`, `doctor`, and `diff`
@@ -39,10 +40,15 @@ Adopt a rule source for global agent instructions or switch an existing source.
 
 The revision shown by `status` identifies the fetched source snapshot; it does not guarantee every target is up to date. Always check per-target actions and `LastError`.
 
-## `restore` and `uninstall`
+## Recovery and removal
 
-- `restore`: disables auto-sync, backs up current target files, restores modified or missing targets to their last managed snapshot, and rolls clean targets back to the previous managed snapshot when available. Affects **all** managed agents. Preview with `restore --dry-run` first. Does not roll back the upstream repository; the next `sync` will follow upstream again.
-- `uninstall`: refuses unresolved conflicts.
-- `restore --original`: backs up current files and explicitly discards managed edits.
+- `restore [--agent codex]` repairs missing or locally edited targets from the last applied snapshot. Clean targets are untouched.
+- `rollback [--agent codex]` reverts clean targets to their previous managed snapshot, if available. Local edits block rollback. Repeating the command does not toggle versions.
+- `uninstall` removes all managed sections and refuses unresolved conflicts.
+- `restore --original` removes all managed sections even when edited. It cannot be combined with `--agent`.
 
-Both `uninstall` and `restore --original` disable auto-sync, remove managed sections (preserving surrounding notes), restore original whole files, or delete files originally created by `aprefs` when empty after removal. Local backups remain under `~/.aprefs/`. Remove the npm launcher separately with `npm uninstall -g aprefs` if installed.
+Use `--dry-run` first. Save any local edits you want to keep. The agent filter can be repeated. A repair or rollback with no work leaves the scheduler alone. Otherwise recovery disables automatic sync for **all** targets. A subsequent manual sync follows the active source again.
+
+Removal keeps surrounding notes, restores whole files to their pre-installation contents, and deletes files created by aprefs if empty after removal. Backups remain under `~/.aprefs/`. Remove the npm launcher separately with `npm uninstall -g aprefs` if installed.
+
+Automatic sync is revoked in state before OS cleanup. If cleanup fails, recovery can still finish with exit 1. Retry `aprefs sync --disable` once the scheduler is accessible, even after uninstall.
