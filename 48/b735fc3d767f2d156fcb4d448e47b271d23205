@@ -1,0 +1,16 @@
+internal/app/skills_audit.go
+  h_18676a549cd52a 224-225,228-231,234,253,270,280-299,306-312
+internal/app/skills_sync_test.go
+  h_18676a549cd52a 67-72,90-98,125-136
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "48b735fc3d767f2d156fcb4d448e47b271d23205",
+  "prompts": {},
+  "humans": {
+    "h_18676a549cd52a": {
+      "author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}
