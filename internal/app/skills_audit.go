@@ -221,13 +221,17 @@ func auditSkill(ctx context.Context, sourceType, source, slug string) SkillAudit
 		return res
 	}
 
-	var flaggedKeys []auditProviderMeta
+	summaryBlocking := false
+	hasFlaggedSummary := false
 	for _, pm := range auditProviders {
 		if a, ok := skillData[pm.key]; ok && isFlaggedPartnerAudit(a) {
-			flaggedKeys = append(flaggedKeys, pm)
+			hasFlaggedSummary = true
+			if isBlockingPartnerAudit(a) {
+				summaryBlocking = true
+			}
 		}
 	}
-	if len(flaggedKeys) == 0 {
+	if !hasFlaggedSummary {
 		// Require at least one explicit completed safe/low provider verdict.
 		hasKnown := false
 		for _, pm := range auditProviders {
@@ -246,6 +250,7 @@ func auditSkill(ctx context.Context, sourceType, source, slug string) SkillAudit
 	}
 
 	// Best-effort detail fetch to enrich findings with human-readable summaries.
+	// Detail enrichment can upgrade severity/findings, never downgrade a blocking summary verdict.
 	var detailResp struct {
 		Audits []struct {
 			Slug       string   `json:"slug"`
@@ -262,20 +267,35 @@ func auditSkill(ctx context.Context, sourceType, source, slug string) SkillAudit
 			for _, pm := range auditProviders {
 				if pm.slug == det.Slug {
 					a := skillData[pm.key]
+					wasBlocking := isBlockingPartnerAudit(a)
 					if det.Provider != "" {
 						a.Provider = det.Provider
-					}
-					if det.Status != "" {
-						a.Status = det.Status
 					}
 					if det.Summary != "" {
 						a.Summary = det.Summary
 					}
-					if det.RiskLevel != "" {
-						a.RiskLevel = det.RiskLevel
-					}
 					if len(det.Categories) > 0 {
 						a.Categories = det.Categories
+					}
+					if !wasBlocking {
+						if det.Status != "" {
+							a.Status = det.Status
+						}
+						if det.RiskLevel != "" {
+							a.RiskLevel = det.RiskLevel
+						}
+					} else {
+						// Preserve blocking summary verdict; only allow detail to keep or escalate it.
+						cand := a
+						if det.Status != "" {
+							cand.Status = det.Status
+						}
+						if det.RiskLevel != "" {
+							cand.RiskLevel = det.RiskLevel
+						}
+						if isBlockingPartnerAudit(cand) {
+							a = cand
+						}
 					}
 					skillData[pm.key] = a
 				}
@@ -283,9 +303,13 @@ func auditSkill(ctx context.Context, sourceType, source, slug string) SkillAudit
 		}
 	}
 
-	hasBlocking := false
-	for _, pm := range flaggedKeys {
-		a := skillData[pm.key]
+	// Reclassify all providers after merging details so newly elevated findings are included.
+	hasBlocking := summaryBlocking
+	for _, pm := range auditProviders {
+		a, ok := skillData[pm.key]
+		if !ok || !isFlaggedPartnerAudit(a) {
+			continue
+		}
 		if isBlockingPartnerAudit(a) {
 			hasBlocking = true
 		}

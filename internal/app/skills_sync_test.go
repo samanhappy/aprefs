@@ -64,6 +64,12 @@ func TestSkillsAuditGateFailClosed(t *testing.T) {
 			if src == "acme/public-repo" && sk == "socket-alert-skill" {
 				return 200, `{"socket-alert-skill":{"ath":{"risk":"safe"},"socket":{"risk":"low","alerts":1}}}`
 			}
+			if src == "acme/public-repo" && sk == "summary-fail-detail-pass" {
+				return 200, `{"summary-fail-detail-pass":{"ath":{"risk":"medium","status":"fail"},"snyk":{"risk":"medium"}}}`
+			}
+			if src == "acme/public-repo" && sk == "detail-elevates-ath" {
+				return 200, `{"detail-elevates-ath":{"ath":{"risk":"safe"},"snyk":{"risk":"medium"}}}`
+			}
 			if src == "acme/public-repo" && sk == "unindexed-skill" {
 				return 200, `{}`
 			}
@@ -81,6 +87,15 @@ func TestSkillsAuditGateFailClosed(t *testing.T) {
 			}
 			return 503, `unavailable`
 		case strings.HasPrefix(r.URL.Path, "/api/v1/skills/audit/"):
+			if strings.HasSuffix(r.URL.Path, "/summary-fail-detail-pass") {
+				return 200, `{"audits":[{"slug":"agent-trust-hub","provider":"Gen Agent Trust Hub","status":"pass","riskLevel":"low","summary":"downgraded"}]}`
+			}
+			if strings.HasSuffix(r.URL.Path, "/detail-elevates-ath") {
+				return 200, `{"audits":[{"slug":"agent-trust-hub","provider":"Gen Agent Trust Hub","status":"fail","riskLevel":"high","summary":"elevated to high"}]}`
+			}
+			if strings.HasSuffix(r.URL.Path, "/medium-skill") {
+				return 200, `{"audits":[{"slug":"snyk","provider":"Snyk","status":"warn","riskLevel":"medium","summary":"1 medium issue"}]}`
+			}
 			return 200, `{"audits":[{"slug":"agent-trust-hub","provider":"Gen Agent Trust Hub","status":"fail","riskLevel":"high","summary":"Suspicious shell command execution","categories":["command_execution"]}]}`
 		default:
 			return 404, `not found`
@@ -105,6 +120,18 @@ func TestSkillsAuditGateFailClosed(t *testing.T) {
 	sockAlert := auditSkill(t.Context(), "github", "acme/public-repo", "socket-alert-skill")
 	if sockAlert.Status != AuditFlagged {
 		t.Fatalf("expected AuditFlagged for Socket alert, got %+v", sockAlert)
+	}
+
+	// Best-effort detail enrichment must never downgrade a blocking summary verdict.
+	noDowngrade := auditSkill(t.Context(), "github", "acme/public-repo", "summary-fail-detail-pass")
+	if noDowngrade.Status != AuditFlagged {
+		t.Fatalf("expected AuditFlagged when summary failed even if detail says pass, got %+v", noDowngrade)
+	}
+
+	// Reclassify all providers after detail merge so elevated providers still block.
+	elevated := auditSkill(t.Context(), "github", "acme/public-repo", "detail-elevates-ath")
+	if elevated.Status != AuditFlagged || len(elevated.Findings) != 2 {
+		t.Fatalf("expected AuditFlagged with 2 findings when detail elevates ATH to high/fail, got %+v", elevated)
 	}
 
 	unindexed := auditSkill(t.Context(), "github", "acme/public-repo", "unindexed-skill")
