@@ -16,7 +16,13 @@ func sandbox(t *testing.T) string {
 	for _, k := range []string{"HOME", "USERPROFILE"} {
 		t.Setenv(k, h)
 	}
-	for _, k := range []string{"CLAUDE_CONFIG_DIR", "CODEX_HOME", "GH_TOKEN", "GITHUB_TOKEN"} {
+	for _, k := range []string{
+		"CLAUDE_CONFIG_DIR", "CODEX_HOME", "GEMINI_CLI_HOME",
+		"OPENCODE_CONFIG_DIR", "XDG_CONFIG_HOME",
+		"OPENCODE_DISABLE_CLAUDE_CODE", "OPENCODE_DISABLE_CLAUDE_CODE_PROMPT",
+		"COPILOT_HOME", "DSH_HOME", "DSH_AGENTS_HOME",
+		"GH_TOKEN", "GITHUB_TOKEN",
+	} {
 		t.Setenv(k, "")
 	}
 	t.Setenv("PATH", h)

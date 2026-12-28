@@ -80,7 +80,7 @@ func parse(args []string) (o options, err error) {
 		f.BoolVarP(&o.yes, "yes", "y", false, "Authorize the displayed operation and trust future changes if scheduled")
 	}
 	if o.cmd == "apply" || o.cmd == "diff" || o.cmd == "restore" || o.cmd == "rollback" {
-		f.StringArrayVar(&o.agents, "agent", nil, "Select claude-code, codex or antigravity (repeatable)")
+		f.StringArrayVar(&o.agents, "agent", nil, "Select agent ("+strings.Join(agentNames(), ", ")+") (repeatable)")
 	}
 	if o.cmd == "sync" || o.cmd == "apply" {
 		f.DurationVar(&o.interval, "interval", time.Hour, "Schedule interval in whole minutes (1m to 23h59m)")
@@ -200,7 +200,7 @@ func (r report) show(out io.Writer) {
 		fmt.Fprintln(out, "Scheduler:", r.AutoSync.Error)
 	}
 	for _, a := range r.Discovery {
-		fmt.Fprintf(out, "%-13s detected=%t %s\n", a.Name, a.Detected, a.Path)
+		fmt.Fprintf(out, "%-17s detected=%t %s\n", a.Name, a.Detected, a.Path)
 		for _, w := range a.Warnings {
 			fmt.Fprintln(out, "  Warning:", w)
 		}
@@ -209,7 +209,7 @@ func (r report) show(out io.Writer) {
 		fmt.Fprintln(out, "\nAgents")
 	}
 	for _, p := range r.Agents {
-		fmt.Fprintf(out, "  %-13s %-16s  %s\n", p.Name, p.Action, p.Path)
+		fmt.Fprintf(out, "  %-17s %-18s  %s\n", p.Name, p.Action, p.Path)
 		if len(r.Discovery) == 0 {
 			for _, w := range p.Warnings {
 				fmt.Fprintln(out, "  Warning:", w)

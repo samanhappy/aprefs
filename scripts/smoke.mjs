@@ -8,7 +8,21 @@ const { version } = JSON.parse(readFileSync('npm/package.json'));
 const home = mkdtempSync(join(tmpdir(), 'aprefs-'));
 const host = `${process.platform}-${process.arch}`;
 const windows = process.platform === 'win32';
-const env = { ...process.env, HOME: home, USERPROFILE: home, CODEX_HOME: join(home, '.codex'), CLAUDE_CONFIG_DIR: join(home, '.claude') };
+const env = {
+  ...process.env,
+  HOME: home,
+  USERPROFILE: home,
+  CODEX_HOME: join(home, '.codex'),
+  CLAUDE_CONFIG_DIR: join(home, '.claude'),
+  GEMINI_CLI_HOME: '',
+  OPENCODE_CONFIG_DIR: '',
+  XDG_CONFIG_HOME: '',
+  OPENCODE_DISABLE_CLAUDE_CODE: '',
+  OPENCODE_DISABLE_CLAUDE_CODE_PROMPT: '',
+  COPILOT_HOME: '',
+  DSH_HOME: '',
+  DSH_AGENTS_HOME: '',
+};
 const opts = { cwd: home, env, encoding: 'utf8' };
 const launcher = join(home, 'node_modules/aprefs/bin/aprefs.js');
 const cli = (...args) => execFileSync(process.execPath, [launcher, ...args], opts);
@@ -28,8 +42,10 @@ try {
   assert.match(cli('--help'), /Your agent preferences/);
   const src = join(home, 'my rules.md');
   writeFileSync(src, 'Be clear.');
-  cli('apply', src, '--agent', 'codex', '--yes');
-  assert.equal(JSON.parse(cli('status', '--json')).Agents[0].Action, 'in sync');
+  cli('apply', src, '--agent', 'codex', '--agent', 'antigravity', '--agent', 'gemini-cli', '--yes');
+  const status = JSON.parse(cli('status', '--json'));
+  assert.equal(status.Agents.length, 3);
+  assert.ok(status.Agents.every(a => a.Action === 'in sync'));
   assert.equal(spawnSync(process.execPath, [launcher, 'unknown'], opts).status, 2);
   cli('uninstall', '--yes');
   console.log(`Verified standalone and local npm installation on ${host}`);

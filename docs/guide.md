@@ -8,7 +8,7 @@ Install Go matching `go.mod`, then run from the repository root on macOS or Linu
 go build -o aprefs ./cmd/aprefs
 (
   export HOME="$(mktemp -d)"
-  unset CODEX_HOME CLAUDE_CONFIG_DIR
+  unset CODEX_HOME CLAUDE_CONFIG_DIR GEMINI_CLI_HOME OPENCODE_CONFIG_DIR XDG_CONFIG_HOME COPILOT_HOME DSH_HOME DSH_AGENTS_HOME
   cp examples/rules/global.md "$HOME/test.md"
   ./aprefs apply "$HOME/test.md" --all --yes
   ./aprefs status --json
@@ -24,15 +24,33 @@ On Windows, build with `go build -o aprefs.exe ./cmd/aprefs`, isolate `USERPROFI
 
 ## Agent compatibility
 
-| Agent | Target | Discovery and caveats |
-| --- | --- | --- |
-| [Claude Code](https://code.claude.com/docs/en/memory) | `~/.claude/CLAUDE.md` | Detected via `claude` or config directory. Honors absolute `CLAUDE_CONFIG_DIR`. User rules, existing imports, organization instructions, and memory remain separate. |
-| [Codex](https://developers.openai.com/codex/guides/agents-md/) | `~/.codex/AGENTS.md` | Detected via `codex` or config directory. Honors absolute `CODEX_HOME`. A nonempty `AGENTS.override.md` takes priority; review it manually (`aprefs` never edits it). Project fallback names are not global destinations. |
-| [Antigravity](https://antigravity.google/docs/rules/) | `~/.gemini/GEMINI.md` | Detected via `agy` or Antigravity-specific directories. CLI and IDE share documented global paths; pass `--agent agy` if auto-detection misses an IDE install. `AGENTS.md`, `config/GEMINI.md`, `config/AGENTS.md`, and `config/rules/*.md` may also apply; `aprefs` writes only one destination. |
+| Agent | Aliases | Target | Env override | Verification | Discovery and caveats |
+| --- | --- | --- | --- | --- | --- |
+| [Claude Code](https://code.claude.com/docs/en/memory) | `claude` | `~/.claude/CLAUDE.md` | `CLAUDE_CONFIG_DIR` | Docs + local CLI checked (2.1.357) + unit tests | Detected via `claude` or config directory. User rules (`rules/`), existing `@` imports, organization instructions, and memory remain separate. |
+| [Codex](https://developers.openai.com/codex/guides/agents-md/) | — | `~/.codex/AGENTS.md` | `CODEX_HOME` | Docs + local CLI checked (0.168.0 / 0.172.0) + unit tests | Detected via `codex` or config directory. A nonempty `AGENTS.override.md` takes priority; review it manually (`aprefs` never edits it). Project fallback names are not global destinations. |
+| [Antigravity](https://antigravity.google/docs/rules/) | `agy` | `~/.gemini/GEMINI.md` | — | Docs + local CLI checked (1.6.1) + unit tests | Detected via `agy` or `~/.gemini/antigravity` / `antigravity-ide` (never bare `~/.gemini`). Pass `--agent agy` if auto-detection misses an IDE install. Shares `~/.gemini/GEMINI.md` with `gemini-cli` when `GEMINI_CLI_HOME` is unset. `AGENTS.md`, `config/GEMINI.md`, `config/AGENTS.md`, and `config/rules` may also apply. |
+| [Gemini CLI](https://geminicli.com/docs/cli/gemini-md/) | `gemini` | `~/.gemini/GEMINI.md` | `GEMINI_CLI_HOME` (`<dir>/.gemini`) | Docs/source + unit tests (not locally installed) | Detected via `gemini`, dedicated `GEMINI_CLI_HOME`, or Gemini CLI markers (`settings.json`, `oauth_creds.json`, `google_accounts.json`) under `~/.gemini`. `GEMINI_CLI_HOME` overrides the home root, so rules live at `$GEMINI_CLI_HOME/.gemini/GEMINI.md`. Supports `@` imports; `settings.json` `context.fileName` may override the default filename. Shares `~/.gemini/GEMINI.md` with `antigravity` when `GEMINI_CLI_HOME` is unset. |
+| [OpenCode](https://opencode.ai/docs/rules/) | `open-code` | `~/.config/opencode/AGENTS.md` | `OPENCODE_CONFIG_DIR` > `XDG_CONFIG_HOME` | Docs/source + unit tests (not locally installed) | Detected via `opencode` or resolved config directory. `OPENCODE_CONFIG_DIR` takes precedence over `$XDG_CONFIG_HOME/opencode`. When OpenCode's `AGENTS.md` is absent, OpenCode falls back to `~/.claude/CLAUDE.md` unless `OPENCODE_DISABLE_CLAUDE_CODE=1` or `OPENCODE_DISABLE_CLAUDE_CODE_PROMPT=1` is set. `opencode.json`/`opencode.jsonc` `instructions` may load additional files. |
+| [GitHub Copilot CLI](https://docs.github.com/en/copilot/how-tos/copilot-cli/customize-copilot/add-custom-instructions) | `copilot`, `github-copilot`, `github-copilot-cli` | `~/.copilot/copilot-instructions.md` | `COPILOT_HOME` | Docs + unit tests (not locally installed) | Detected via `copilot` or `~/.copilot` / `$COPILOT_HOME`. Additional `~/.copilot/instructions/*.instructions.md` files may also load alongside `copilot-instructions.md`. |
+| [Windsurf](https://docs.windsurf.com/windsurf/cascade/memories) | — | `~/.codeium/windsurf/memories/global_rules.md` | — | Docs + unit tests (not locally installed) | Detected via `windsurf` or `~/.codeium/windsurf`. Windsurf enforces a 6,000-character limit on `global_rules.md` and truncates overflow; `aprefs` warns when the rendered file exceeds 6,000 characters. |
+| [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness/blob/master/packages/context/agent-instructions/README.md) | `dsh`, `deepseek` | `~/.dsh/AGENTS.md` | `DSH_HOME` | Docs/source + local CLI checked (`dsh` 0.2.1-rc.2) + unit tests | Detected via `dsh` or `~/.dsh` / `$DSH_HOME`. DeepSeek Harness also loads `$DSH_AGENTS_HOME/AGENTS.md` (default `~/.agents/AGENTS.md`) alongside `$DSH_HOME/AGENTS.md`, and applies a 64 KiB (65,536-byte) default instruction bundle budget; `aprefs` warns on both. |
+
+### Shared target files
+
+When multiple managed agents resolve to the same physical file (for example, `antigravity` and `gemini-cli` both targeting `~/.gemini/GEMINI.md`), `aprefs` deduplicates file operations:
+
+- `apply` and `sync` back up and write the file once, updating all owning agents atomically.
+- Adding a second agent to an already-managed file adopts its existing ownership mode (section vs. `--whole-file`) instead of treating the managed block as untracked.
+- `restore --agent <name>` or `rollback --agent <name>` on a shared file updates the recorded state for peer agents sharing that file and prints a notice.
+- `uninstall` removes the managed section once and preserves surrounding notes.
+
+### Deferred tools
+
+- **Cursor** — Deferred. Official global User Rules are stored in Cursor Settings UI / internal VS Code SQLite storage (`state.vscdb`) rather than a documented standalone global Markdown file. Project rules (`.cursor/rules/*.mdc`) are repository-scoped and out of scope for `aprefs`, and `aprefs` never modifies third-party internal databases.
 
 Older installations targeting `~/.gemini/config/GEMINI.md` keep their recorded path. To migrate, review local notes, uninstall with the old paths available, then reapply to all desired agents. Check other Gemini clients that may also read the shared file.
 
-Checked documentation and local version output for Claude Code 2.1.357, Codex 0.172.0, and `agy` 1.6.1. These checks do not guarantee prompt loading in every build or IDE—restart the agent and verify its effective instructions. Use dedicated absolute config directories, never a project root. Foreground commands refuse changed target paths; restore your original environment to uninstall or migrate.
+Verification distinguishes between local CLI checks, automated test simulations in temporary homes, and documentation/source-only confirmation. None of these guarantee prompt loading in every build or IDE—restart the agent and verify its effective instructions. Use dedicated absolute config directories, never a project root. Foreground commands refuse changed target paths; restore your original environment to uninstall or migrate.
 
 ## Automatic sync
 

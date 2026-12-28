@@ -7,7 +7,7 @@ Keep your AI coding preferences in sync across agents and machines. Set it up on
 [简体中文](README.zh-CN.md) · [CLI](docs/cli.md) · [Setup and troubleshooting](docs/guide.md) · [Security](SECURITY.md)
 
 - **One source of truth** — Write your global rules in [plain Markdown](examples/rules/global.md). No aprefs configuration file required.
-- **Cross-agent** — Share rules across Claude Code, Codex, and Antigravity while keeping local notes and project instructions separate.
+- **Cross-agent** — Share rules across Claude Code, Codex, Antigravity, Gemini CLI, OpenCode, GitHub Copilot CLI, Windsurf, and DeepSeek Harness while keeping local notes and project instructions separate. Shared target files (such as `~/.gemini/GEMINI.md` for Antigravity and Gemini CLI) are deduplicated automatically.
 - **Automatic sync** — Opt in to hourly updates using your operating system’s scheduler. No daemon, account with aprefs, or hosted service required.
 - **Conflict protection** — Local changes inside a managed section pause updates for that agent. The others can keep syncing.
 
@@ -43,5 +43,20 @@ npx aprefs doctor
 **Recover a file.** Save local edits you want to keep, then run `npx aprefs restore --agent codex` to repair just Codex. Use `rollback` to return to the previous snapshot or `uninstall` to remove managed rules. These operations disable automatic sync when they change files. A failed scheduler cleanup can be retried with `npx aprefs sync --disable`.
 
 **Check Skills.** Add `--with-skills` to a GitHub apply to monitor installed global [Skills](https://github.com/vercel-labs/skills) from the same repository. Checks require a compatible Skills CLI. Updates stay manual so you can review audit findings. See [Skills compatibility and baselines](docs/guide.md#skills).
+
+## Supported agents
+
+| Agent | CLI `--agent` (aliases) | Global target | Env override |
+| --- | --- | --- | --- |
+| [Claude Code](https://code.claude.com/docs/en/memory) | `claude-code` (`claude`) | `~/.claude/CLAUDE.md` | `CLAUDE_CONFIG_DIR` |
+| [Codex](https://developers.openai.com/codex/guides/agents-md/) | `codex` | `~/.codex/AGENTS.md` | `CODEX_HOME` |
+| [Antigravity](https://antigravity.google/docs/rules/) | `antigravity` (`agy`) | `~/.gemini/GEMINI.md` | — |
+| [Gemini CLI](https://geminicli.com/docs/cli/gemini-md/) | `gemini-cli` (`gemini`) | `~/.gemini/GEMINI.md` | `GEMINI_CLI_HOME` (`<dir>/.gemini`) |
+| [OpenCode](https://opencode.ai/docs/rules/) | `opencode` (`open-code`) | `~/.config/opencode/AGENTS.md` | `OPENCODE_CONFIG_DIR`, `XDG_CONFIG_HOME` |
+| [GitHub Copilot CLI](https://docs.github.com/en/copilot/how-tos/copilot-cli/customize-copilot/add-custom-instructions) | `copilot-cli` (`copilot`, `github-copilot`, `github-copilot-cli`) | `~/.copilot/copilot-instructions.md` | `COPILOT_HOME` |
+| [Windsurf](https://docs.windsurf.com/windsurf/cascade/memories) | `windsurf` | `~/.codeium/windsurf/memories/global_rules.md` | — |
+| [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness/blob/master/packages/context/agent-instructions/README.md) | `deepseek-harness` (`dsh`, `deepseek`) | `~/.dsh/AGENTS.md` | `DSH_HOME` |
+
+See [Agent compatibility](docs/guide.md#agent-compatibility) for shared paths, fallback precedence, size limits, verification status, and deferred tools (such as Cursor).
 
 [Contributing](CONTRIBUTING.md) · [MIT](LICENSE)

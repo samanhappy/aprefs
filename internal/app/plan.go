@@ -3,6 +3,7 @@ package app
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/pmezard/go-difflib/difflib"
@@ -18,14 +19,14 @@ type plan struct {
 }
 
 func (d store) plan(a agent, s *State, o options, text, rev string) plan {
-	p := plan{Name: a.Name, Path: a.Path, Warnings: a.Warnings}
-	p.problem = d.prepare(&p, s, o, text, rev)
+	p := plan{Name: a.Name, Path: a.Path, Warnings: slices.Clone(a.Warnings)}
+	p.problem = d.prepare(&p, a.spec, s, o, text, rev)
 	if p.problem != nil {
 		p.Action = p.problem.Error()
 	}
 	return p
 }
-func (d store) prepare(p *plan, s *State, o options, text, rev string) error {
+func (d store) prepare(p *plan, spec AgentSpec, s *State, o options, text, rev string) error {
 	t, owned := s.Targets[p.Name]
 	f, err := read(p.Path)
 	if err != nil {
@@ -33,13 +34,23 @@ func (d store) prepare(p *plan, s *State, o options, text, rev string) error {
 	}
 	p.old = f
 	p.newFile = f
+	sharedPeer := false
 	if !owned {
-		t = Target{Path: p.Path, Whole: o.whole, Original: f.id()}
+		if _, peerTarget, ok := peerOwnedTarget(s, p.Name, p.Path); ok {
+			if o.whole && !peerTarget.Whole {
+				return errors.New("uninstall before changing ownership mode")
+			}
+			t = peerTarget
+			sharedPeer = true
+		} else {
+			t = Target{Path: p.Path, Whole: o.whole, Original: f.id()}
+		}
 	} else if o.whole && !t.Whole {
 		return errors.New("uninstall before changing ownership mode")
 	}
+	managedOnDisk := owned || sharedPeer
 	before, managed, after := "", f.Text, ""
-	if !owned && t.Whole && strings.Contains(strings.ToLower(f.Text), "aprefs:managed:") {
+	if !managedOnDisk && t.Whole && strings.Contains(strings.ToLower(f.Text), "aprefs:managed:") {
 		return errors.New("untracked managed markers; review manually")
 	}
 	if !t.Whole {
@@ -47,11 +58,11 @@ func (d store) prepare(p *plan, s *State, o options, text, rev string) error {
 		if err != nil {
 			return err
 		}
-		if !owned && managed != "" {
+		if !managedOnDisk && managed != "" {
 			return errors.New("untracked managed block; review manually")
 		}
 	}
-	drift := owned && (!f.Exists || digest(managed) != t.Hash)
+	drift := managedOnDisk && (!f.Exists || digest(managed) != t.Hash)
 	if o.cmd == "diff" {
 		candidate := render(text, eol(f.Text), t.Whole)
 		p.Action = "unchanged"
@@ -140,6 +151,9 @@ func (d store) prepare(p *plan, s *State, o options, text, rev string) error {
 	if len(p.newFile.Text) > maxFile {
 		return errors.New("result exceeds 2 MiB")
 	}
+	for _, w := range capabilityWarnings(spec, p.newFile.Text) {
+		p.Warnings = appendUniqueWarning(p.Warnings, w)
+	}
 	if t.Hash != digest(body) {
 		t.Previous = t.Hash
 		if o.cmd == "rollback" {
@@ -152,6 +166,8 @@ func (d store) prepare(p *plan, s *State, o options, text, rev string) error {
 	switch {
 	case !f.Exists:
 		p.Action = "create"
+	case !owned && sharedPeer && f == p.newFile:
+		p.Action = "share managed file"
 	case !owned && t.Whole:
 		p.Action = "replace entire file"
 	case !owned:
