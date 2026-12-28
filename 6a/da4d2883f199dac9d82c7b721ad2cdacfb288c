@@ -1,0 +1,18 @@
+docs/guide.md
+  h_18676a549cd52a 31
+internal/app/agents.go
+  h_18676a549cd52a 25
+internal/app/engine_test.go
+  h_18676a549cd52a 148
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "6ada4d2883f199dac9d82c7b721ad2cdacfb288c",
+  "prompts": {},
+  "humans": {
+    "h_18676a549cd52a": {
+      "author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}
