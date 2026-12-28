@@ -1,0 +1,40 @@
+AGENTS.md
+  h_18676a549cd52a 5-6
+README.md
+  h_18676a549cd52a 45-55
+README.zh-CN.md
+  h_18676a549cd52a 45-55
+SECURITY.md
+  h_18676a549cd52a 7-9
+docs/cli.md
+  h_18676a549cd52a 26-39
+docs/guide.md
+  h_18676a549cd52a 69,71,73-97
+internal/app/cli.go
+  h_18676a549cd52a 26,36-44,46,48-49,52,55-56,73-183,199-202,224-225,234,270-272,292-294,300,311,314-319,367-376,379-413,455,486-491
+internal/app/engine.go
+  h_18676a549cd52a 20-26,29,47-49,53,57-70,75,78,84,92,182,185-186,192-208,231,233-245,262-584,587,602,643,647-656,792-795,815-819
+internal/app/resources.go
+  h_18676a549cd52a 23
+internal/app/skills.go
+  h_18676a549cd52a 15,21-50,53-55,57-115,117,126,141-148,150-162,202-222,230,239-248,260-1134,1144
+internal/app/skills_audit.go
+  h_18676a549cd52a 1-299
+internal/app/skills_backup.go
+  h_18676a549cd52a 1-261
+internal/app/skills_manifest.go
+  h_18676a549cd52a 1-304
+internal/app/skills_sync_test.go
+  h_18676a549cd52a 1-503
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "85b411f4b1ed24440a9f310f325721c42da67107",
+  "prompts": {},
+  "humans": {
+    "h_18676a549cd52a": {
+      "author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}
