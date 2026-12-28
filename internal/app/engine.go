@@ -17,12 +17,16 @@ func execute(ctx context.Context, home string, o options, r *report, confirm fun
 			_ = atomic(filepath.Join(home, ".aprefs", "logs", "last-run.log"), []byte(data), 0600)
 		}()
 	}
-	selected, err := selectAgents(o.agents)
-	if err != nil {
-		return 2, err
+	var selected map[string]bool
+	if o.cmd != "skills" {
+		var err error
+		selected, err = selectAgents(o.agents)
+		if err != nil {
+			return 2, err
+		}
 	}
 	d := store(filepath.Join(home, ".aprefs"))
-	inspect := o.cmd == "status" || o.cmd == "doctor"
+	inspect := o.cmd == "status" || o.cmd == "doctor" || (o.cmd == "skills" && (o.subcmd == "list" || o.subcmd == "export"))
 	mutate := !inspect && o.cmd != "diff" && !o.dry
 	if mutate {
 		unlock, err := lock(string(d))
@@ -40,27 +44,44 @@ func execute(ctx context.Context, home string, o options, r *report, confirm fun
 	if o.background && !s.Schedule.Enabled {
 		return 0, nil
 	}
+	if o.cmd == "skills" {
+		return executeSkills(ctx, d, home, s, o, r, confirm)
+	}
 	if inspect {
 		inspectEnvironment(ctx, d, home, s, r, o, agents)
 	}
-	if o.cmd == "sync" && o.disable || s.Source.Name == "" && o.cmd == "uninstall" && s.Schedule.Installed {
+	if o.cmd == "sync" && o.disable || s.Source.Name == "" && !s.Skills.Enabled && o.cmd == "uninstall" && s.Schedule.Installed {
 		return schedule(ctx, d, home, s, r, o, confirm)
 	}
 	if s.Source.Name == "" && o.cmd != "apply" {
+		if s.Skills.Enabled {
+			if o.cmd == "sync" && o.enable {
+				return schedule(ctx, d, home, s, r, o, confirm)
+			}
+			if o.cmd == "sync" && !o.rulesOnly {
+				return runStateSkillsSync(ctx, d, home, s, o, r)
+			}
+			if inspect {
+				if r.AutoSync.Error != "" {
+					return 1, errors.New(r.AutoSync.Error)
+				}
+				return 0, nil
+			}
+		}
 		if inspect && r.AutoSync.Error != "" {
 			return 1, errors.New(r.AutoSync.Error)
 		}
 		if inspect || o.cmd == "uninstall" {
-			r.Notes = append(r.Notes, "No active source; run aprefs apply <source>")
+			r.Notes = append(r.Notes, "No active source; run aprefs apply <source> or aprefs skills list")
 			return 0, nil
 		}
-		return 1, errors.New("run aprefs apply <source> first")
+		return 1, errors.New("run aprefs apply <source> or aprefs skills sync first")
 	}
 	if o.cmd == "sync" && o.enable {
 		return schedule(ctx, d, home, s, r, o, confirm)
 	}
 	if o.skillsOnly && !s.Skills.Enabled {
-		return 1, errors.New("Skills not enabled; apply with --with-skills")
+		return 1, errors.New("Skills not enabled; apply with --with-skills or run aprefs skills sync --enable")
 	}
 	source := s.Source
 	if o.cmd == "apply" {
@@ -68,7 +89,7 @@ func execute(ctx context.Context, home string, o options, r *report, confirm fun
 		if err != nil {
 			return 2, err
 		}
-		if o.skills && !source.Remote {
+		if o.skills && !source.Remote && !o.skillsSync {
 			return 2, errors.New("--with-skills requires a GitHub repository")
 		}
 	}
@@ -158,15 +179,33 @@ func execute(ctx context.Context, home string, o options, r *report, confirm fun
 		if err = d.put("cache", text); err != nil {
 			return 1, err
 		}
-		if switching {
+		if switching && s.Skills.effectiveMode() != SkillModeSync {
 			s.Skills = Skills{}
+			s.LastSync = ""
+		} else if switching {
 			s.LastSync = ""
 		}
 		s.Source = source
 		s.Revision = rev
 		s.Hash = digest(text)
 		if o.skills {
-			s.Skills = Skills{Enabled: true, CLI: skillsCLI(), Summary: checkOnly, Baseline: s.Skills.Baseline}
+			mode := SkillModeCheck
+			autoSync := s.Skills.AutoSync
+			summary := checkOnly
+			if o.skillsSync {
+				mode = SkillModeSync
+				autoSync = o.enable || s.Schedule.Enabled || s.Skills.AutoSync
+				summary = "auto-sync authorized"
+			}
+			cliPath := s.Skills.CLI
+			if cliPath == "" {
+				cliPath = skillsCLI()
+			}
+			s.Skills.Enabled = true
+			s.Skills.Mode = mode
+			s.Skills.AutoSync = autoSync
+			s.Skills.CLI = cliPath
+			s.Skills.Summary = summary
 		} else if o.skillsSet {
 			s.Skills = Skills{}
 		}
@@ -189,10 +228,21 @@ func execute(ctx context.Context, home string, o options, r *report, confirm fun
 	}
 	r.state(s)
 	extra := cleanup
+	skillsBlocked := false
 	if s.Skills.Enabled && !o.rulesOnly && (o.cmd == "sync" || o.cmd == "apply") {
-		extra = s.Skills.check(ctx, home, source, o.acceptBaseline)
-		if extra != nil {
-			s.Skills.Summary = checkOnly + ": " + extra.Error()
+		if s.Skills.effectiveMode() == SkillModeSync {
+			if !o.background || s.Skills.AutoSync {
+				views, syncErr := s.Skills.syncManaged(ctx, d, home, o, func() error { return d.save(s) })
+				r.SkillItems = views
+				skillsBlocked = hasBlockedSkillView(views)
+				extra = errors.Join(extra, syncErr)
+			}
+		} else {
+			checkErr := s.Skills.check(ctx, home, source, o.acceptBaseline)
+			if checkErr != nil {
+				s.Skills.Summary = checkOnly + ": " + checkErr.Error()
+				extra = errors.Join(extra, checkErr)
+			}
 		}
 		if err = d.save(s); err != nil {
 			return 1, err
@@ -209,8 +259,348 @@ func execute(ctx context.Context, home string, o options, r *report, confirm fun
 	if extra != nil {
 		return 1, extra
 	}
+	if skillsBlocked {
+		return 3, errors.New("one or more Skills paused due to local edits or security audit; inspect output")
+	}
 	return 0, nil
 }
+
+func hasBlockedSkillView(views []SkillView) bool {
+	for _, v := range views {
+		if v.Status == "modified" || v.Status == "audit_blocked" || v.Status == "audit_unverified" {
+			return true
+		}
+	}
+	return false
+}
+
+func runStateSkillsSync(ctx context.Context, d store, home string, s *State, o options, r *report) (int, error) {
+	if s.Skills.effectiveMode() != SkillModeSync {
+		return 1, errors.New("Skills auto-sync is not enabled; run aprefs skills sync --enable")
+	}
+	if o.background && !s.Skills.AutoSync {
+		return 0, nil
+	}
+	var persist func() error
+	if !o.dry {
+		persist = func() error { return d.save(s) }
+	}
+	views, err := s.Skills.syncManaged(ctx, d, home, o, persist)
+	r.SkillItems = views
+	if !o.dry {
+		if saveErr := d.save(s); saveErr != nil {
+			return 1, errors.Join(err, saveErr)
+		}
+	}
+	r.state(s)
+	if err != nil {
+		return 1, err
+	}
+	if hasBlockedSkillView(views) {
+		return 3, errors.New("one or more Skills paused due to local edits or security audit; inspect output")
+	}
+	return 0, nil
+}
+
+func executeSkills(ctx context.Context, d store, home string, s *State, o options, r *report, confirm func() bool) (int, error) {
+	switch o.subcmd {
+	case "list":
+		views, err := s.Skills.listViews(ctx, home, o.skillSources, o.skillNames, o.agents)
+		if err != nil {
+			return 1, err
+		}
+		r.SkillItems = views
+		if len(views) == 0 {
+			r.Notes = append(r.Notes, "No matching global Skills installed.")
+		}
+		return 0, nil
+
+	case "export":
+		cliPath, err := resolveSkillsCLI(s.Skills.CLI)
+		if err != nil {
+			return 1, err
+		}
+		if _, err := verifySkillsCLI(ctx, home, cliPath); err != nil {
+			return 1, err
+		}
+		items, _, err := discoverGlobalSkills(ctx, home, cliPath)
+		if err != nil {
+			return 1, err
+		}
+		manifest, notes := exportSkillsManifest(items, o.skillSources, o.skillNames)
+		r.SkillManifest = &manifest
+		r.Notes = append(r.Notes, notes...)
+		if o.outFile != "" && o.outFile != "-" {
+			if err := writeManifestFile(o.outFile, manifest); err != nil {
+				return 1, err
+			}
+			r.Notes = append(r.Notes, fmt.Sprintf("Exported %d skill(s) to %s", len(manifest.Skills), o.outFile))
+		} else {
+			r.rawManifest = true
+		}
+		return 0, nil
+
+	case "restore":
+		cliPath, err := resolveSkillsCLI(s.Skills.CLI)
+		if err != nil {
+			return 1, err
+		}
+		if _, err := verifySkillsCLI(ctx, home, cliPath); err != nil {
+			return 1, err
+		}
+		manifest, err := readManifestInput(o.manifestFile)
+		if err != nil {
+			return 2, err
+		}
+		installed, _, err := discoverGlobalSkills(ctx, home, cliPath)
+		if err != nil {
+			return 1, err
+		}
+		r.Notes = append(r.Notes, fmt.Sprintf("Restore %d skill(s) from %s (audit-gated; already installed skills are skipped).", len(manifest.Skills), o.manifestFile))
+		results, restoreErr := planAndRestoreSkills(ctx, home, cliPath, manifest, installed, o, confirm)
+		r.SkillRestore = results
+		if !o.dry && restoreErr == nil {
+			// Record local baselines for newly restored skills so future syncs protect local edits.
+			if refreshed, _, discErr := discoverGlobalSkills(ctx, home, cliPath); discErr == nil {
+				for _, item := range refreshed {
+					if s.Skills.baselineFor(item.Name) == "" {
+						if h, hErr := treeHashDir(skillInstallDir(home, item)); hErr == nil {
+							s.Skills.setBaseline(item.Name, h)
+						}
+					}
+				}
+				if s.Skills.CLI == "" {
+					s.Skills.CLI = cliPath
+				}
+				_ = d.save(s)
+				r.state(s)
+			}
+		}
+		if restoreErr != nil {
+			if strings.Contains(restoreErr.Error(), "confirmation required") {
+				return 2, restoreErr
+			}
+			return 1, restoreErr
+		}
+		for _, item := range results {
+			if item.Action == "audit_blocked" || item.Action == "audit_unverified" {
+				return 3, errors.New("one or more manifest Skills were blocked by security audit")
+			}
+		}
+		return 0, nil
+
+	case "rollback":
+		if len(s.Skills.Records) == 0 {
+			return 1, errors.New("no skill rollback snapshots available")
+		}
+		if !o.dry {
+			r.Notes = append(r.Notes, "Revert selected Skills to their pre-update snapshots and pause Skills auto-sync.")
+			if !confirm() {
+				return 2, errors.New("confirmation required; use --yes after review")
+			}
+		}
+		views, rbErr := s.Skills.rollback(d, home, o.skillNames, o.dry)
+		r.SkillItems = views
+		if !o.dry {
+			s.Skills.AutoSync = false
+			if saveErr := d.save(s); saveErr != nil {
+				return 1, errors.Join(rbErr, saveErr)
+			}
+			r.state(s)
+		}
+		if rbErr != nil {
+			return 1, rbErr
+		}
+		return 0, nil
+
+	case "sync":
+		return executeSkillsSync(ctx, d, home, s, o, r, confirm)
+	}
+	return 2, errors.New("unknown skills subcommand")
+}
+
+func executeSkillsSync(ctx context.Context, d store, home string, s *State, o options, r *report, confirm func() bool) (int, error) {
+	// Handle policy updates (--pause / --resume / --exclude / --include) without network.
+	if o.pause || o.resume || o.exclude || o.include {
+		if s.Skills.Records == nil {
+			s.Skills.Records = map[string]SkillRecord{}
+		}
+		switch {
+		case o.pause:
+			s.Skills.PausedSources = addUniqueFold(s.Skills.PausedSources, o.skillSources...)
+			for _, name := range o.skillNames {
+				rec := s.Skills.Records[name]
+				rec.Name = name
+				rec.Paused = true
+				s.Skills.Records[name] = rec
+			}
+			r.Notes = append(r.Notes, "Paused automatic updates for selected Skills/sources.")
+		case o.resume:
+			s.Skills.PausedSources = removeFold(s.Skills.PausedSources, o.skillSources...)
+			for _, name := range o.skillNames {
+				if rec, ok := s.Skills.Records[name]; ok {
+					rec.Paused = false
+					s.Skills.Records[name] = rec
+				}
+			}
+			r.Notes = append(r.Notes, "Resumed automatic updates for selected Skills/sources.")
+		case o.exclude:
+			s.Skills.ExcludedSources = addUniqueFold(s.Skills.ExcludedSources, o.skillSources...)
+			for _, name := range o.skillNames {
+				rec := s.Skills.Records[name]
+				rec.Name = name
+				rec.Excluded = true
+				s.Skills.Records[name] = rec
+			}
+			r.Notes = append(r.Notes, "Excluded selected Skills/sources from aprefs sync.")
+		case o.include:
+			s.Skills.ExcludedSources = removeFold(s.Skills.ExcludedSources, o.skillSources...)
+			for _, name := range o.skillNames {
+				if rec, ok := s.Skills.Records[name]; ok {
+					rec.Excluded = false
+					s.Skills.Records[name] = rec
+				}
+			}
+			r.Notes = append(r.Notes, "Re-included selected Skills/sources in aprefs sync.")
+		}
+		if !o.dry {
+			if err := d.save(s); err != nil {
+				return 1, err
+			}
+		}
+		r.state(s)
+		return 0, nil
+	}
+
+	if o.disable {
+		r.Notes = append(r.Notes, "Disable automatic Skills sync.")
+		if o.dry {
+			return 0, nil
+		}
+		s.Skills.AutoSync = false
+		if s.Source.Name == "" && (s.Schedule.Installed || s.Schedule.Enabled) {
+			cleanup, err := stopSchedule(ctx, d, home, s, run)
+			r.state(s)
+			if err != nil || cleanup != nil {
+				return 1, errors.Join(err, cleanup)
+			}
+			return 0, nil
+		}
+		if s.Source.Name != "" && s.Schedule.Enabled {
+			r.Notes = append(r.Notes, "Rules auto-sync remains active on the shared scheduler.")
+		}
+		if err := d.save(s); err != nil {
+			return 1, err
+		}
+		r.state(s)
+		return 0, nil
+	}
+
+	if o.enable {
+		cliPath, err := resolveSkillsCLI(s.Skills.CLI)
+		if err != nil {
+			return 1, err
+		}
+		if _, err := verifySkillsCLI(ctx, home, cliPath); err != nil {
+			return 1, err
+		}
+		if s.Schedule.Installed && !s.Schedule.Enabled {
+			return 1, errors.New("retry sync --disable to finish cleanup before enabling")
+		}
+		scopeDesc := "all tracked global Skills (excluding paused/excluded items)"
+		if len(o.skillSources) > 0 || len(o.skillNames) > 0 {
+			scopeDesc = "selected Skills/sources"
+		}
+		r.Notes = append(r.Notes,
+			fmt.Sprintf("Authorize automatic audit-gated updates for %s every %s.", scopeDesc, o.interval.String()),
+			"Flagged security audits and local modifications always pause updates. New upstream skills are never auto-installed.",
+		)
+		if !o.dry && !confirm() {
+			return 2, errors.New("pass --yes to authorize Skills automatic sync")
+		}
+		if o.dry {
+			return 0, nil
+		}
+		s.Skills.Enabled = true
+		s.Skills.Mode = SkillModeSync
+		s.Skills.AutoSync = true
+		s.Skills.CLI = cliPath
+		if o.allowUnaudited {
+			s.Skills.AllowUnaudited = true
+		}
+		if len(o.skillSources) > 0 {
+			s.Skills.ManagedSources = addUniqueFold(s.Skills.ManagedSources, o.skillSources...)
+			s.Skills.PausedSources = removeFold(s.Skills.PausedSources, o.skillSources...)
+			s.Skills.ExcludedSources = removeFold(s.Skills.ExcludedSources, o.skillSources...)
+		}
+		if len(o.skillNames) > 0 {
+			s.Skills.ManagedSkills = addUniqueFold(s.Skills.ManagedSkills, o.skillNames...)
+			if s.Skills.Records != nil {
+				for _, name := range o.skillNames {
+					if rec, ok := s.Skills.Records[name]; ok {
+						rec.Paused = false
+						rec.Excluded = false
+						s.Skills.Records[name] = rec
+					}
+				}
+			}
+		}
+		// Capture local baselines for managed skills before activating the scheduler
+		// so edits made after authorization are protected before the first scheduled run.
+		if err := s.Skills.captureBaselines(ctx, home, cliPath); err != nil {
+			return 1, err
+		}
+		if err := s.Schedule.configure(ctx, home, o.interval, true, run); err != nil {
+			s.Schedule.Error = err.Error()
+			_ = d.save(s)
+			r.state(s)
+			return 1, err
+		}
+		s.Skills.Summary = "auto-sync enabled (" + o.interval.String() + ")"
+		if err := d.save(s); err != nil {
+			return 1, err
+		}
+		r.state(s)
+		return 0, nil
+	}
+
+	// Foreground manual `aprefs skills sync`
+	if !o.dry && (s.Skills.effectiveMode() != SkillModeSync || o.acceptBaseline) {
+		if o.acceptBaseline {
+			r.Notes = append(r.Notes, "Accept current local Skill files as the new baseline and sync eligible Skills.")
+		} else {
+			r.Notes = append(r.Notes, "Authorize audit-gated Skills updates (creates pre-update backups; pauses on local edits or flagged audits).")
+		}
+		if !confirm() {
+			return 2, errors.New("confirmation required; use --yes after review")
+		}
+	}
+	var persist func() error
+	if !o.dry {
+		s.Skills.Enabled = true
+		s.Skills.Mode = SkillModeSync
+		persist = func() error { return d.save(s) }
+	}
+	views, err := s.Skills.syncManaged(ctx, d, home, o, persist)
+	r.SkillItems = views
+	if !o.dry {
+		if saveErr := d.save(s); saveErr != nil {
+			return 1, errors.Join(err, saveErr)
+		}
+		r.state(s)
+	} else {
+		r.Skills.Enabled = true
+		r.Skills.Summary = s.Skills.Summary
+	}
+	if err != nil {
+		return 1, err
+	}
+	if hasBlockedSkillView(views) {
+		return 3, errors.New("one or more Skills paused due to local edits or security audit; inspect output")
+	}
+	return 0, nil
+}
+
 func schedule(ctx context.Context, d store, home string, s *State, r *report, o options, confirm func() bool) (int, error) {
 	if o.enable {
 		if s.Schedule.Installed && !s.Schedule.Enabled {
@@ -225,6 +615,7 @@ func schedule(ctx context.Context, d store, home string, s *State, r *report, o 
 		if o.dry || !s.Schedule.Installed && !s.Schedule.Enabled {
 			return 0, nil
 		}
+		s.Skills.AutoSync = false
 		cleanup, err := stopSchedule(ctx, d, home, s, run)
 		r.state(s)
 		if err != nil || cleanup != nil {
@@ -265,13 +656,20 @@ func inspectEnvironment(ctx context.Context, d store, home string, s *State, r *
 		}
 		annotateDiscoverySharedPaths(agents)
 		r.Discovery = agents
-		if skillsCLI() == "" {
+		if skillsCLI() == "" && s.Skills.CLI == "" {
 			r.Notes = append(r.Notes, "Optional Skills CLI not on PATH")
 		}
 		if s.Skills.Enabled {
-			r.Notes = append(r.Notes, checkOnly)
-			if v, e := run(ctx, s.Skills.CLI, "--version"); e != nil || !compatibleSkills(v) {
-				r.Notes = append(r.Notes, "Reapply --with-skills with a global Skills installation")
+			if s.Skills.effectiveMode() == SkillModeSync {
+				r.Notes = append(r.Notes, fmt.Sprintf("Skills mode: audit-gated sync (auto=%t)", s.Skills.AutoSync))
+			} else {
+				r.Notes = append(r.Notes, checkOnly)
+			}
+			cliPath, e := resolveSkillsCLI(s.Skills.CLI)
+			if e != nil {
+				r.Notes = append(r.Notes, "Skills CLI missing; install skills@"+supportedSkillsVersion+" globally")
+			} else if _, e := verifySkillsCLI(ctx, home, cliPath); e != nil {
+				r.Notes = append(r.Notes, "Skills CLI incompatible; install skills@"+supportedSkillsVersion+" globally")
 			}
 		}
 	}
@@ -407,8 +805,10 @@ func describePlan(o options, r *report, s *State, switching, removing bool) {
 	}
 	if o.cmd == "apply" {
 		r.Notes = append(r.Notes, "Trust these instructions? They may influence future agent tool execution.")
-		if o.skills {
-			r.Notes = append(r.Notes, "Global Skills: "+checkOnly)
+		if o.skillsSync {
+			r.Notes = append(r.Notes, "Global Skills: audit-gated automatic updates authorized (flagged or locally edited skills will pause).")
+		} else if o.skills {
+			r.Notes = append(r.Notes, "Global Skills: "+checkOnly+" (run 'aprefs skills sync --enable' to authorize automatic updates)")
 		}
 	}
 	if o.cmd == "apply" && o.enable {
@@ -428,6 +828,10 @@ func describePlan(o options, r *report, s *State, switching, removing bool) {
 		r.Notes = append(r.Notes, "Back up current files and disable automatic sync. Local edits inside managed content will be replaced.")
 	}
 	if o.skillsOnly {
-		r.Notes = append(r.Notes, "Check global Skills from "+r.Source.Name)
+		if s.Skills.effectiveMode() == SkillModeSync {
+			r.Notes = append(r.Notes, "Sync managed global Skills (audit-gated)")
+		} else {
+			r.Notes = append(r.Notes, "Check global Skills from "+r.Source.Name)
+		}
 	}
 }

@@ -23,7 +23,20 @@ Adopt a rule source for global agent instructions or switch an existing source. 
 - **Target selection:** global scope only (`-g`, `--global`). First `apply` detects installed agents; repeat `--agent` with `claude-code` (`claude`), `codex`, `antigravity` (`agy`), `gemini-cli` (`gemini`), `opencode` (`open-code`), `copilot-cli` (`copilot`, `github-copilot`, `github-copilot-cli`), `windsurf`, or `deepseek-harness` (`dsh`, `deepseek`), or pass `--all`. Selection adds to the managed set, and re-running `apply` refreshes existing targets too. When multiple selected agents share one file (for example, `antigravity` and `gemini-cli` on `~/.gemini/GEMINI.md`), `aprefs` writes, backs up, and removes the shared file once while tracking all owning agents.
 - **Switching sources:** applying a different source replaces it for **all** managed targets and keeps the existing timer; re-enable Skills separately if needed. Uninstall first to narrow the managed set or change ownership mode.
 - **Ownership mode:** by default, `aprefs` appends a section bounded by `<!-- aprefs:managed:start -->` and `<!-- aprefs:managed:end -->`. Pass `--whole-file` on first `apply` to replace the entire file (whole-file ownership persists on refresh).
-- **Scheduling & Skills:** `--auto-sync [--interval 30m]` registers the native user timer (`--interval` requires `--auto-sync`). `--with-skills` enables check-only Skills monitoring for GitHub sources; pass `--with-skills=false` to turn it off. Review upstream rules before confirming, especially when tracking a moving branch.
+- **Scheduling & Skills:** `--auto-sync [--interval 30m]` registers the native user timer (`--interval` requires `--auto-sync`). `--with-skills` enables read-only Skills monitoring for GitHub sources; add `--skills-sync` to explicitly authorize audit-gated automatic Skills updates; pass `--with-skills=false` to turn it off. Review upstream rules before confirming, especially when tracking a moving branch.
+
+## `skills`
+
+Manage globally installed [Skills](https://github.com/vercel-labs/skills) independently of or alongside Rules. All subcommands support `--json`.
+
+- `aprefs skills list [--source <src>] [--skill <name>] [--agent <agent>]`: discover global `npx skills` installations, their sources, agent links, policy (`managed`, `paused`, `excluded`, `unmanaged`, `untracked`, `local`), and local modification status.
+- `aprefs skills sync [--dry-run] [--yes] [--source <src>] [--skill <name>] [--accept-baseline] [--allow-unaudited]`: check each source independently, verify security audits via `skills.sh` before updating, create pre-update snapshots, and update only clean, verified skills via the official `skills` CLI. Flagged security findings and local edits always pause updates (exit `3`).
+- `aprefs skills sync --enable [--interval 1h] [--source <src>] [--skill <name>] [--allow-unaudited] [--yes]`: explicitly authorize automatic Skills updates and install/refresh the shared native user task.
+- `aprefs skills sync --disable`: disable automatic Skills updates (unregisters the OS task if Rules are not configured; keeps the OS task active if Rules auto-sync is enabled).
+- `aprefs skills sync --pause|--resume|--exclude|--include --source <src>|--skill <name>`: selectively pause, resume, exclude, or re-include sources or individual skills.
+- `aprefs skills rollback [skill...] [--dry-run] [--yes]`: restore selected skills (or all skills with a backup) to their pre-update snapshots and pause Skills auto-sync.
+- `aprefs skills export [--out <file>] [--source <src>] [--skill <name>]`: emit a portable Skills manifest JSON (to stdout or `--out`), excluding absolute paths, credentials, caches, runtime state, and machine-local path skills.
+- `aprefs skills restore <file> [--dry-run] [--yes] [--source <src>] [--skill <name>] [--agent <agent>] [--allow-unaudited]`: preview or restore Skills on another machine via `skills add -g`, skipping already-installed skills and enforcing the security audit gate.
 
 ## `sync`
 
