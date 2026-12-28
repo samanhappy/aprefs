@@ -956,6 +956,10 @@ func (s *Skills) syncManaged(ctx context.Context, d store, home string, o option
 
 			if o.dry {
 				outdatedCount++
+				detail := "verified safe; ready to update"
+				if audit.Status == AuditWarn {
+					detail = audit.Reason
+				}
 				views = append(views, SkillView{
 					Name:       c.item.Name,
 					Source:     c.item.Source,
@@ -963,7 +967,7 @@ func (s *Skills) syncManaged(ctx context.Context, d store, home string, o option
 					Agents:     c.item.AgentIDs,
 					Policy:     "managed",
 					Status:     "update_available",
-					Detail:     "verified safe; ready to update",
+					Detail:     detail,
 					HasBackup:  rec.Previous != nil,
 					Audit:      &audit,
 				})
@@ -1105,6 +1109,10 @@ func (s *Skills) syncManaged(ctx context.Context, d store, home string, o option
 			if persist != nil {
 				_ = persist()
 			}
+			updateDetail := ""
+			if audit.Status == AuditWarn {
+				updateDetail = audit.Reason
+			}
 			views = append(views, SkillView{
 				Name:        c.item.Name,
 				Source:      c.item.Source,
@@ -1115,6 +1123,7 @@ func (s *Skills) syncManaged(ctx context.Context, d store, home string, o option
 				Agents:      c.item.AgentIDs,
 				Policy:      "managed",
 				Status:      "updated",
+				Detail:      updateDetail,
 				HasBackup:   true,
 				Audit:       &audit,
 			})

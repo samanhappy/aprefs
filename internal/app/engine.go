@@ -584,12 +584,13 @@ func executeSkillsSync(ctx context.Context, d store, home string, s *State, o op
 	views, err := s.Skills.syncManaged(ctx, d, home, o, persist)
 	r.SkillItems = views
 	if !o.dry {
-		s.Skills.Enabled = true
-		s.Skills.Mode = SkillModeSync
 		if saveErr := d.save(s); saveErr != nil {
 			return 1, errors.Join(err, saveErr)
 		}
 		r.state(s)
+	} else {
+		r.Skills.Enabled = true
+		r.Skills.Summary = s.Skills.Summary
 	}
 	if err != nil {
 		return 1, err

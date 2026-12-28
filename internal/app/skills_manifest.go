@@ -242,6 +242,10 @@ func planAndRestoreSkills(
 				item.Action = "install"
 				toInstall = append(toInstall, pendingRestore{index: len(results), entry: entry})
 			}
+		case AuditWarn:
+			item.Action = "install"
+			item.Reason = audit.Reason
+			toInstall = append(toInstall, pendingRestore{index: len(results), entry: entry})
 		default:
 			item.Action = "install"
 			toInstall = append(toInstall, pendingRestore{index: len(results), entry: entry})

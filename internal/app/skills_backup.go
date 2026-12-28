@@ -134,7 +134,7 @@ func restoreRawSkillLockEntry(lockPath, skillName string, raw json.RawMessage) e
 		return nil
 	}
 	if !exists(lockPath) {
-		return nil
+		return fmt.Errorf("global skill lockfile missing: %s", lockPath)
 	}
 	b, err := os.ReadFile(lockPath)
 	if err != nil {

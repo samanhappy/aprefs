@@ -18,6 +18,7 @@ type AuditStatus string
 
 const (
 	AuditSafe        AuditStatus = "safe"
+	AuditWarn        AuditStatus = "warn"
 	AuditFlagged     AuditStatus = "flagged"
 	AuditUnverified  AuditStatus = "unverified"
 	AuditUnavailable AuditStatus = "unavailable"
@@ -79,18 +80,28 @@ var auditProviders = []auditProviderMeta{
 	{key: "snyk", label: "Snyk", slug: "snyk"},
 }
 
-func isFlaggedPartnerAudit(a partnerAudit) bool {
+func isBlockingPartnerAudit(a partnerAudit) bool {
 	risk := strings.ToLower(strings.TrimSpace(a.Risk))
 	riskLevel := strings.ToLower(strings.TrimSpace(a.RiskLevel))
 	status := strings.ToLower(strings.TrimSpace(a.Status))
-	if status == "warn" || status == "fail" || (a.Alerts != nil && *a.Alerts > 0) {
+	if status == "fail" || (a.Alerts != nil && *a.Alerts > 0) {
 		return true
 	}
-	switch risk {
-	case "medium", "high", "critical":
-		return true
+	return risk == "high" || risk == "critical" || riskLevel == "high" || riskLevel == "critical"
+}
+
+func isWarningPartnerAudit(a partnerAudit) bool {
+	if isBlockingPartnerAudit(a) {
+		return false
 	}
-	return riskLevel == "medium" || riskLevel == "high" || riskLevel == "critical"
+	risk := strings.ToLower(strings.TrimSpace(a.Risk))
+	riskLevel := strings.ToLower(strings.TrimSpace(a.RiskLevel))
+	status := strings.ToLower(strings.TrimSpace(a.Status))
+	return status == "warn" || risk == "medium" || riskLevel == "medium"
+}
+
+func isFlaggedPartnerAudit(a partnerAudit) bool {
+	return isBlockingPartnerAudit(a) || isWarningPartnerAudit(a)
 }
 
 func isCompletedSafePartnerAudit(providerKey string, a partnerAudit) bool {
@@ -272,8 +283,12 @@ func auditSkill(ctx context.Context, sourceType, source, slug string) SkillAudit
 		}
 	}
 
+	hasBlocking := false
 	for _, pm := range flaggedKeys {
 		a := skillData[pm.key]
+		if isBlockingPartnerAudit(a) {
+			hasBlocking = true
+		}
 		provider := a.Provider
 		if provider == "" {
 			provider = pm.label
@@ -308,7 +323,12 @@ func auditSkill(ctx context.Context, sourceType, source, slug string) SkillAudit
 			ReviewURL:  res.ReviewURL + "/security/" + url.PathEscape(pm.slug),
 		})
 	}
-	res.Status = AuditFlagged
-	res.Reason = fmt.Sprintf("security audit flagged %d finding(s); review %s", len(res.Findings), res.ReviewURL)
+	if hasBlocking {
+		res.Status = AuditFlagged
+		res.Reason = fmt.Sprintf("high-risk security audit finding(s) (%d); review %s", len(res.Findings), res.ReviewURL)
+	} else {
+		res.Status = AuditWarn
+		res.Reason = fmt.Sprintf("medium-risk security audit warning(s) (%d); review %s", len(res.Findings), res.ReviewURL)
+	}
 	return res
 }

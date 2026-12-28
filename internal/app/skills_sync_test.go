@@ -58,6 +58,12 @@ func TestSkillsAuditGateFailClosed(t *testing.T) {
 			if src == "acme/public-repo" && sk == "risky-skill" {
 				return 200, `{"risky-skill":{"ath":{"risk":"high","status":"fail"},"socket":{"risk":"safe","alerts":0}}}`
 			}
+			if src == "acme/public-repo" && sk == "medium-skill" {
+				return 200, `{"medium-skill":{"ath":{"risk":"safe"},"socket":{"risk":"safe","alerts":0},"snyk":{"risk":"medium"}}}`
+			}
+			if src == "acme/public-repo" && sk == "socket-alert-skill" {
+				return 200, `{"socket-alert-skill":{"ath":{"risk":"safe"},"socket":{"risk":"low","alerts":1}}}`
+			}
 			if src == "acme/public-repo" && sk == "unindexed-skill" {
 				return 200, `{}`
 			}
@@ -89,6 +95,16 @@ func TestSkillsAuditGateFailClosed(t *testing.T) {
 	flagged := auditSkill(t.Context(), "github", "acme/public-repo", "risky-skill")
 	if flagged.Status != AuditFlagged || len(flagged.Findings) != 1 || flagged.Findings[0].Severity != "high" {
 		t.Fatalf("expected AuditFlagged with detail, got %+v", flagged)
+	}
+
+	med := auditSkill(t.Context(), "github", "acme/public-repo", "medium-skill")
+	if med.Status != AuditWarn || len(med.Findings) != 1 || med.Findings[0].Severity != "medium" {
+		t.Fatalf("expected AuditWarn for medium risk, got %+v", med)
+	}
+
+	sockAlert := auditSkill(t.Context(), "github", "acme/public-repo", "socket-alert-skill")
+	if sockAlert.Status != AuditFlagged {
+		t.Fatalf("expected AuditFlagged for Socket alert, got %+v", sockAlert)
 	}
 
 	unindexed := auditSkill(t.Context(), "github", "acme/public-repo", "unindexed-skill")
@@ -596,5 +612,10 @@ exit 9
 	midRaw := content(t, midUpdateState)
 	if !strings.Contains(midRaw, `"lastStatus": "updating"`) || !strings.Contains(midRaw, `"lockEntry"`) || !strings.Contains(midRaw, `"backupRel"`) {
 		t.Fatalf("expected recovery metadata persisted before external updater ran, got:\n%s", midRaw)
+	}
+
+	// 3. Verify rollback reports incomplete recovery (and keeps snapshot) if .skill-lock.json is missing.
+	if err := restoreRawSkillLockEntry(filepath.Join(h, ".agents/missing-lock.json"), "alpha", []byte(`{"source":"org/one"}`)); err == nil {
+		t.Fatal("expected error when lockfile is missing during recovery")
 	}
 }
