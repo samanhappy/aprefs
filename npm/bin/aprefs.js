@@ -3,12 +3,15 @@
 const { spawn } = require('node:child_process');
 const { optionalDependencies } = require('../package.json');
 const name = `aprefs-${process.platform}-${process.arch}`;
-if (!optionalDependencies[name]) {
+const bundled = name === 'aprefs-win32-arm64';
+if (!bundled && !optionalDependencies[name]) {
   console.error(`aprefs: unsupported platform ${process.platform}/${process.arch}`);
   process.exit(1);
 }
 let binary;
-try {
+if (bundled) {
+  binary = require('node:path').join(__dirname, 'standalone-win32-arm64.exe');
+} else try {
   const pkg = require(`${name}/package.json`);
   if (pkg.version !== optionalDependencies[name] || pkg.name !== name) throw Error();
   binary = require.resolve(`${name}/bin/aprefs${process.platform === 'win32' ? '.exe' : ''}`);
