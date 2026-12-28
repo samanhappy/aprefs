@@ -1,0 +1,22 @@
+.github/workflows/ci.yml
+  h_18676a549cd52a 1-52
+npm/bin/aprefs.js
+  h_18676a549cd52a 1-31
+npm/package.json
+  h_18676a549cd52a 1-18
+scripts/package.mjs
+  h_18676a549cd52a 1-46
+scripts/smoke.mjs
+  h_18676a549cd52a 1-34
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "d3415c6268800c18b5a1e084b4ff6da6cac669e8",
+  "prompts": {},
+  "humans": {
+    "h_18676a549cd52a": {
+      "author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}
