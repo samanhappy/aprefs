@@ -1,0 +1,137 @@
+name: Release
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Existing git tag to release (e.g. v0.1.0)'
+        required: true
+        type: string
+      dry_run:
+        description: 'Run packaging and npm publish --dry-run without publishing'
+        required: false
+        default: true
+        type: boolean
+
+concurrency:
+  group: release-${{ inputs.tag || github.ref_name }}
+  cancel-in-progress: false
+
+permissions: {}
+
+jobs:
+  verify:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ inputs.tag || github.ref }}
+          persist-credentials: false
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+      - name: Verify version matches release tag
+        shell: bash
+        env:
+          RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
+        run: |
+          if [[ ! "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+([-.][0-9A-Za-z.+-]+)?$ ]]; then
+            echo "Invalid release tag: $RELEASE_TAG (expected vX.Y.Z)" >&2
+            exit 1
+          fi
+          node scripts/bump-version.mjs --check "${RELEASE_TAG#v}"
+      - shell: bash
+        run: test -z "$(gofmt -l cmd internal)"
+      - run: go vet ./...
+      - run: go test ./...
+      - if: runner.os != 'Windows'
+        run: go test -race ./...
+      - run: node scripts/package.mjs --host
+      - run: node scripts/smoke.mjs
+
+  publish:
+    needs: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
+      id-token: write
+    env:
+      RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
+      DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run || false }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ inputs.tag || github.ref }}
+          persist-credentials: false
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+
+      - name: Verify version matches release tag
+        shell: bash
+        run: node scripts/bump-version.mjs --check "${RELEASE_TAG#v}"
+
+      - name: Build all targets and verify checksums
+        shell: bash
+        run: |
+          node scripts/package.mjs
+          (cd dist && sha256sum -c SHA256SUMS)
+
+      - name: Publish to npm via Trusted Publishing (OIDC)
+        shell: bash
+        run: |
+          if [[ "$DRY_RUN" == "true" ]]; then
+            node scripts/publish.mjs --dry-run
+          else
+            node scripts/publish.mjs --provenance
+          fi
+
+      - name: Verify published package via npx
+        if: env.DRY_RUN != 'true'
+        shell: bash
+        run: |
+          VERSION="${RELEASE_TAG#v}"
+          for attempt in 1 2 3 4 5; do
+            OUT="$(npx --yes "aprefs@${VERSION}" --version 2>/dev/null || true)"
+            if [[ "$OUT" == "$VERSION" ]]; then
+              echo "Verified npx aprefs@${VERSION} -> ${OUT}"
+              exit 0
+            fi
+            echo "Attempt ${attempt}: waiting for npm registry propagation..."
+            sleep 10
+          done
+          echo "Failed to verify npx aprefs@${VERSION}" >&2
+          exit 1
+
+      - name: Create or update GitHub Release
+        if: env.DRY_RUN != 'true'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          VERSION="${RELEASE_TAG#v}"
+          FLAGS=(--generate-notes --title "$RELEASE_TAG")
+          if [[ "$VERSION" == *-* ]]; then
+            FLAGS+=(--prerelease)
+          fi
+          if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
+            gh release upload "$RELEASE_TAG" dist/standalone-* dist/SHA256SUMS --clobber
+          else
+            gh release create "$RELEASE_TAG" dist/standalone-* dist/SHA256SUMS "${FLAGS[@]}"
+          fi
