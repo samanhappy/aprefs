@@ -1,0 +1,42 @@
+README.md
+  h_18676a549cd52a 5,11,20,24,30,32-38,48
+README.zh-CN.md
+  h_18676a549cd52a 5,9,11,20,22,24,30-38,48-50
+SECURITY.md
+  h_18676a549cd52a 5
+docs/cli.md
+  h_18676a549cd52a 3-7,11-18,20-26,28,30-32,34,36-38,40,42,44-46,48
+docs/guide.md
+  h_18676a549cd52a 5,23,29-31,33,37,39-41,43,45,49,51,55-58
+internal/app/cli.go
+  h_18676a549cd52a 37,44-55,58-59,61,124,128,260
+internal/app/engine.go
+  h_18676a549cd52a 65,145,224-225
+internal/app/engine_test.go
+  h_18676a549cd52a 158,163,168-173,213-304
+internal/app/files.go
+  h_18676a549cd52a 156-159
+internal/app/scheduler.go
+  h_18676a549cd52a 129-132
+internal/app/skills.go
+  h_18676a549cd52a 54,72,80-84,104,112,115-116
+internal/app/source.go
+  h_18676a549cd52a 73-100,105-106,133-135,141,146-148,196-198
+internal/app/source_test.go
+  h_18676a549cd52a 60-64
+internal/app/state.go
+  h_18676a549cd52a 141-146
+scripts/package.mjs
+  h_18676a549cd52a 3,9-10,12
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "c9d5b9d934eb1e1bcccb6698abdcb24913188ffd",
+  "prompts": {},
+  "humans": {
+    "h_18676a549cd52a": {
+      "author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}
