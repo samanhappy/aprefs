@@ -1,0 +1,20 @@
+internal/app/engine.go
+  h_18676a549cd52a 235,284-288,548-552,578-584
+internal/app/skills.go
+  h_18676a549cd52a 550-591,595,996-1025,1027,1068,1071,1079-1081,1105-1107
+internal/app/skills_audit.go
+  h_18676a549cd52a 28,86,96-113,220,223-225,296-297
+internal/app/skills_sync_test.go
+  h_18676a549cd52a 64-75,99-109,527-600
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "12b5564ad9848c87a44dc1f78cbb393da0567409",
+  "prompts": {},
+  "humans": {
+    "h_18676a549cd52a": {
+      "author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}
