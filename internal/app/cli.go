@@ -17,7 +17,7 @@ import (
 	flag "github.com/spf13/pflag"
 )
 
-const Version = "0.1.0"
+const Version = "0.1.1"
 const usage = `aprefs — Your agent preferences, everywhere.
 
 Usage: aprefs <command> [options]
