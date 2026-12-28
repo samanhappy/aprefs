@@ -547,10 +547,52 @@ func (s *Skills) listViews(ctx context.Context, home string, sourceFilter, skill
 	return views, nil
 }
 
+// captureBaselines discovers currently installed managed Skills and records
+// their local tree hashes if no baseline exists yet, so local edits made after
+// authorization (e.g. `skills sync --enable`) are protected before the first run.
+func (s *Skills) captureBaselines(ctx context.Context, home, cliPath string) error {
+	items, _, err := discoverGlobalSkills(ctx, home, cliPath)
+	if err != nil {
+		return err
+	}
+	if s.Records == nil {
+		s.Records = map[string]SkillRecord{}
+	}
+	if s.Baseline == nil {
+		s.Baseline = map[string]string{}
+	}
+	for _, item := range items {
+		if s.skillPolicy(item) != "managed" {
+			continue
+		}
+		rec := s.Records[item.Name]
+		rec.Name = item.Name
+		rec.Source = item.Source
+		rec.SourceType = item.SourceType
+		rec.SourceURL = sanitizePortableURL(item.SourceURL)
+		rec.Ref = item.Ref
+		rec.Commit = item.Commit
+		rec.SkillPath = item.SkillPath
+		rec.RenamedFrom = item.RenamedFrom
+		rec.InstallMode = item.InstallMode
+		rec.Agents = item.AgentIDs
+		if s.baselineFor(item.Name) == "" {
+			hash, hashErr := treeHashDir(skillInstallDir(home, item))
+			if hashErr != nil {
+				return fmt.Errorf("%s: cannot capture local baseline: %w", item.Name, hashErr)
+			}
+			rec.Baseline = hash
+			s.Baseline[item.Name] = hash
+		}
+		s.Records[item.Name] = rec
+	}
+	return nil
+}
+
 // syncManaged executes incremental, audit-gated, backup-protected sync for
 // globally installed Skills. Each source is checked independently so one failing
 // source never blocks others.
-func (s *Skills) syncManaged(ctx context.Context, d store, home string, o options) ([]SkillView, error) {
+func (s *Skills) syncManaged(ctx context.Context, d store, home string, o options, persist func() error) ([]SkillView, error) {
 	cliPath, err := resolveSkillsCLI(s.CLI)
 	if err != nil {
 		return nil, err
@@ -951,8 +993,38 @@ func (s *Skills) syncManaged(ctx context.Context, d store, home string, o option
 				continue
 			}
 
+			// Persist pre-update recovery metadata BEFORE invoking external `skills update`
+			// so an interrupted process or failed recovery still has a rollback snapshot.
+			priorBackup := rec.Previous
+			rec.Previous = backup
+			rec.LastStatus = "updating"
+			rec.LastError = "update interrupted; inspect or run aprefs skills rollback " + c.item.Name
+			s.Records[c.item.Name] = rec
+			if persist != nil {
+				if saveErr := persist(); saveErr != nil {
+					rec.Previous = priorBackup
+					rec.LastStatus = "failed"
+					rec.LastError = "persist pre-update recovery state failed: " + saveErr.Error()
+					s.Records[c.item.Name] = rec
+					failedCount++
+					errs = append(errs, fmt.Errorf("%s: %s", c.item.Name, rec.LastError))
+					views = append(views, SkillView{
+						Name:       c.item.Name,
+						Source:     c.item.Source,
+						SourceType: c.item.SourceType,
+						Agents:     c.item.AgentIDs,
+						Policy:     "managed",
+						Status:     "failed",
+						Detail:     rec.LastError,
+						HasBackup:  rec.Previous != nil,
+						Audit:      &audit,
+					})
+					continue
+				}
+			}
+
 			// Delegate the actual update to official `skills update -g <name> -y --json --no-telemetry`
-			// ONLY after our fail-closed security audit passed and backup completed.
+			// ONLY after our fail-closed security audit passed and backup/recovery state persisted.
 			// Never pass --discover or --prune.
 			updOut, updErr := runSkillsCmd(ctx, home, cliPath, "update", "-g", c.item.Name, "-y", "--json", "--no-telemetry")
 			updateFailed := updErr != nil
@@ -993,8 +1065,10 @@ func (s *Skills) syncManaged(ctx context.Context, d store, home string, o option
 					}
 				}
 				if recErr := restoreSkillBackup(d, c.item.Name, backup, lockPath); recErr != nil {
+					// Retain the new backup snapshot in rec.Previous so the user can retry rollback.
 					failDetail += "; automatic recovery failed: " + recErr.Error()
 				} else {
+					rec.Previous = priorBackup
 					failDetail += " (restored pre-update backup)"
 				}
 				failedCount++
@@ -1002,6 +1076,9 @@ func (s *Skills) syncManaged(ctx context.Context, d store, home string, o option
 				rec.LastStatus = "failed"
 				rec.LastError = failDetail
 				s.Records[c.item.Name] = rec
+				if persist != nil {
+					_ = persist()
+				}
 				views = append(views, SkillView{
 					Name:       c.item.Name,
 					Source:     c.item.Source,
@@ -1025,6 +1102,9 @@ func (s *Skills) syncManaged(ctx context.Context, d store, home string, o option
 			rec.LastSync = now()
 			s.Baseline[c.item.Name] = newHash
 			s.Records[c.item.Name] = rec
+			if persist != nil {
+				_ = persist()
+			}
 			views = append(views, SkillView{
 				Name:        c.item.Name,
 				Source:      c.item.Source,

@@ -25,7 +25,7 @@ const (
 
 type partnerAudit struct {
 	Risk       string   `json:"risk"`
-	Alerts     int      `json:"alerts"`
+	Alerts     *int     `json:"alerts,omitempty"`
 	Score      float64  `json:"score"`
 	AnalyzedAt string   `json:"analyzedAt"`
 	Provider   string   `json:"provider"`
@@ -83,7 +83,7 @@ func isFlaggedPartnerAudit(a partnerAudit) bool {
 	risk := strings.ToLower(strings.TrimSpace(a.Risk))
 	riskLevel := strings.ToLower(strings.TrimSpace(a.RiskLevel))
 	status := strings.ToLower(strings.TrimSpace(a.Status))
-	if status == "warn" || status == "fail" || a.Alerts > 0 {
+	if status == "warn" || status == "fail" || (a.Alerts != nil && *a.Alerts > 0) {
 		return true
 	}
 	switch risk {
@@ -91,6 +91,24 @@ func isFlaggedPartnerAudit(a partnerAudit) bool {
 		return true
 	}
 	return riskLevel == "medium" || riskLevel == "high" || riskLevel == "critical"
+}
+
+func isCompletedSafePartnerAudit(providerKey string, a partnerAudit) bool {
+	if isFlaggedPartnerAudit(a) {
+		return false
+	}
+	status := strings.ToLower(strings.TrimSpace(a.Status))
+	if status != "" && status != "pass" && status != "safe" && status != "ok" && status != "clean" {
+		return false
+	}
+	risk := strings.ToLower(strings.TrimSpace(a.Risk))
+	if risk == "safe" || risk == "low" {
+		return true
+	}
+	if providerKey == "socket" && a.Alerts != nil && *a.Alerts == 0 && risk == "" {
+		return true
+	}
+	return false
 }
 
 func skillAuditReviewURL(source, slug string) string {
@@ -199,15 +217,12 @@ func auditSkill(ctx context.Context, sourceType, source, slug string) SkillAudit
 		}
 	}
 	if len(flaggedKeys) == 0 {
-		// Require at least one known provider verdict to consider it verified safe.
+		// Require at least one explicit completed safe/low provider verdict.
 		hasKnown := false
 		for _, pm := range auditProviders {
-			if a, ok := skillData[pm.key]; ok {
-				r := strings.ToLower(strings.TrimSpace(a.Risk))
-				if r == "safe" || r == "low" || (pm.key == "socket" && a.Alerts == 0 && (r == "" || r == "safe" || r == "low")) {
-					hasKnown = true
-					break
-				}
+			if a, ok := skillData[pm.key]; ok && isCompletedSafePartnerAudit(pm.key, a) {
+				hasKnown = true
+				break
 			}
 		}
 		if !hasKnown {
@@ -278,8 +293,8 @@ func auditSkill(ctx context.Context, sourceType, source, slug string) SkillAudit
 		}
 		summary := strings.TrimSpace(a.Summary)
 		if summary == "" {
-			if a.Alerts > 0 {
-				summary = fmt.Sprintf("%d security alert(s) reported", a.Alerts)
+			if a.Alerts != nil && *a.Alerts > 0 {
+				summary = fmt.Sprintf("%d security alert(s) reported", *a.Alerts)
 			} else {
 				summary = fmt.Sprintf("%s risk reported", severity)
 			}

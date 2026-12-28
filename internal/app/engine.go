@@ -232,7 +232,7 @@ func execute(ctx context.Context, home string, o options, r *report, confirm fun
 	if s.Skills.Enabled && !o.rulesOnly && (o.cmd == "sync" || o.cmd == "apply") {
 		if s.Skills.effectiveMode() == SkillModeSync {
 			if !o.background || s.Skills.AutoSync {
-				views, syncErr := s.Skills.syncManaged(ctx, d, home, o)
+				views, syncErr := s.Skills.syncManaged(ctx, d, home, o, func() error { return d.save(s) })
 				r.SkillItems = views
 				skillsBlocked = hasBlockedSkillView(views)
 				extra = errors.Join(extra, syncErr)
@@ -281,7 +281,11 @@ func runStateSkillsSync(ctx context.Context, d store, home string, s *State, o o
 	if o.background && !s.Skills.AutoSync {
 		return 0, nil
 	}
-	views, err := s.Skills.syncManaged(ctx, d, home, o)
+	var persist func() error
+	if !o.dry {
+		persist = func() error { return d.save(s) }
+	}
+	views, err := s.Skills.syncManaged(ctx, d, home, o, persist)
 	r.SkillItems = views
 	if !o.dry {
 		if saveErr := d.save(s); saveErr != nil {
@@ -541,6 +545,11 @@ func executeSkillsSync(ctx context.Context, d store, home string, s *State, o op
 				}
 			}
 		}
+		// Capture local baselines for managed skills before activating the scheduler
+		// so edits made after authorization are protected before the first scheduled run.
+		if err := s.Skills.captureBaselines(ctx, home, cliPath); err != nil {
+			return 1, err
+		}
 		if err := s.Schedule.configure(ctx, home, o.interval, true, run); err != nil {
 			s.Schedule.Error = err.Error()
 			_ = d.save(s)
@@ -566,7 +575,13 @@ func executeSkillsSync(ctx context.Context, d store, home string, s *State, o op
 			return 2, errors.New("confirmation required; use --yes after review")
 		}
 	}
-	views, err := s.Skills.syncManaged(ctx, d, home, o)
+	var persist func() error
+	if !o.dry {
+		s.Skills.Enabled = true
+		s.Skills.Mode = SkillModeSync
+		persist = func() error { return d.save(s) }
+	}
+	views, err := s.Skills.syncManaged(ctx, d, home, o, persist)
 	r.SkillItems = views
 	if !o.dry {
 		s.Skills.Enabled = true

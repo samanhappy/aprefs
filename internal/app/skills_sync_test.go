@@ -61,6 +61,18 @@ func TestSkillsAuditGateFailClosed(t *testing.T) {
 			if src == "acme/public-repo" && sk == "unindexed-skill" {
 				return 200, `{}`
 			}
+			if src == "acme/public-repo" && sk == "empty-socket" {
+				return 200, `{"empty-socket":{"socket":{}}}`
+			}
+			if src == "acme/public-repo" && sk == "pending-socket" {
+				return 200, `{"pending-socket":{"socket":{"status":"pending"}}}`
+			}
+			if src == "acme/public-repo" && sk == "pending-zero-socket" {
+				return 200, `{"pending-zero-socket":{"socket":{"alerts":0,"status":"pending"}}}`
+			}
+			if src == "acme/public-repo" && sk == "zero-alerts-socket" {
+				return 200, `{"zero-alerts-socket":{"socket":{"alerts":0}}}`
+			}
 			return 503, `unavailable`
 		case strings.HasPrefix(r.URL.Path, "/api/v1/skills/audit/"):
 			return 200, `{"audits":[{"slug":"agent-trust-hub","provider":"Gen Agent Trust Hub","status":"fail","riskLevel":"high","summary":"Suspicious shell command execution","categories":["command_execution"]}]}`
@@ -82,6 +94,17 @@ func TestSkillsAuditGateFailClosed(t *testing.T) {
 	unindexed := auditSkill(t.Context(), "github", "acme/public-repo", "unindexed-skill")
 	if unindexed.Status != AuditUnverified {
 		t.Fatalf("expected AuditUnverified for missing record, got %+v", unindexed)
+	}
+
+	for _, sk := range []string{"empty-socket", "pending-socket", "pending-zero-socket"} {
+		res := auditSkill(t.Context(), "github", "acme/public-repo", sk)
+		if res.Status != AuditUnverified {
+			t.Fatalf("expected AuditUnverified for incomplete socket audit %s, got %+v", sk, res)
+		}
+	}
+	zeroSocket := auditSkill(t.Context(), "github", "acme/public-repo", "zero-alerts-socket")
+	if zeroSocket.Status != AuditSafe {
+		t.Fatalf("expected AuditSafe for explicit 0-alert socket verdict, got %+v", zeroSocket)
 	}
 
 	priv := auditSkill(t.Context(), "github", "acme/private-repo", "any")
@@ -499,5 +522,79 @@ exit 9
 	}
 	if reloaded.Skills.effectiveMode() != SkillModeSync || !reloaded.Skills.Enabled {
 		t.Fatalf("expected combined --with-skills --skills-sync to enable SkillModeSync: %+v", reloaded.Skills)
+	}
+}
+
+func TestSkillsRecoveryPersistedBeforeUpdaterAndBaselineCapturedOnEnable(t *testing.T) {
+	h := sandbox(t)
+	setupAuditFixtures(t, func(r *http.Request) (int, string) {
+		switch {
+		case strings.HasPrefix(r.URL.Path, "/repos/"):
+			return 200, `{"private":false}`
+		case r.URL.Path == "/tele/audit":
+			return 200, `{"alpha":{"ath":{"risk":"safe"}}}`
+		default:
+			return 200, `{}`
+		}
+	})
+
+	skillFile := filepath.Join(h, ".agents/skills/alpha/SKILL.md")
+	lockFile := filepath.Join(h, ".agents/.skill-lock.json")
+	stateFile := filepath.Join(h, ".aprefs/state.json")
+	midUpdateState := filepath.Join(h, "mid-update-state.json")
+	write(t, skillFile, "# alpha v1\n")
+	write(t, lockFile, `{"version":3,"skills":{"alpha":{"source":"org/one","sourceType":"github","sourceUrl":"https://github.com/org/one.git","skillPath":"skills/alpha/SKILL.md","skillFolderHash":"h1"}}}`)
+
+	cliPath := writeFakeSkillsCLI(t, h, `
+if [ "$1" = "--version" ]; then echo "1.12.2"; exit 0; fi
+if [ "$1" = "list" ]; then
+  echo '[{"name":"alpha","path":"`+filepath.Join(h, ".agents/skills/alpha")+`","scope":"global","agentIds":["claude-code"],"source":"org/one","sourceUrl":"https://github.com/org/one.git","sourceType":"github","status":"tracked"}]'
+  exit 0
+fi
+if [ "$1" = "check" ]; then
+  echo '[{"name":"alpha","scope":"global","source":"org/one","status":"outdated"}]'
+  exit 1
+fi
+if [ "$1" = "update" ]; then
+  # Snapshot state.json while updater is running to prove recovery metadata was persisted BEFORE update.
+  /bin/cp "`+stateFile+`" "`+midUpdateState+`"
+  printf "# alpha v2\n" > "`+skillFile+`"
+  echo '[{"name":"alpha","scope":"global","status":"updated"}]'
+  exit 0
+fi
+exit 9
+`)
+
+	// 1. Verify captureBaselines protects edits made after enabling sync and before first scheduled run.
+	d := store(filepath.Join(h, ".aprefs"))
+	s := &State{
+		Schema:   1,
+		Targets:  map[string]Target{},
+		Schedule: Schedule{Enabled: true, Interval: "1h"},
+		Skills: Skills{
+			Enabled:  true,
+			Mode:     SkillModeSync,
+			AutoSync: true,
+			CLI:      cliPath,
+		},
+	}
+	if err := s.Skills.captureBaselines(t.Context(), h, cliPath); err != nil {
+		t.Fatal(err)
+	}
+	if err := d.save(s); err != nil {
+		t.Fatal(err)
+	}
+	// User edits skill after enabling sync, before the first scheduled background run.
+	write(t, skillFile, "# alpha user edit after enable\n")
+	cli(t, 3, "sync", "--background")
+	if content(t, skillFile) != "# alpha user edit after enable\n" {
+		t.Fatalf("first scheduled run overwrote post-enable local edit: %q", content(t, skillFile))
+	}
+
+	// 2. Accept baseline and sync: verify recovery metadata (Previous + LockEntry + updating) was persisted BEFORE updater ran.
+	cli(t, 0, "skills", "sync", "--accept-baseline", "--yes")
+	midRaw := content(t, midUpdateState)
+	if !strings.Contains(midRaw, `"lastStatus": "updating"`) || !strings.Contains(midRaw, `"lockEntry"`) || !strings.Contains(midRaw, `"backupRel"`) {
+		t.Fatalf("expected recovery metadata persisted before external updater ran, got:\n%s", midRaw)
 	}
 }
