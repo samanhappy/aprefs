@@ -51,7 +51,7 @@ func treeHash(home, name string) (string, error) {
 		return "", err
 	}
 	h := sha256.New()
-	size := 0
+	var size int64
 	err := filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
@@ -69,7 +69,7 @@ func treeHash(home, name string) (string, error) {
 		if info.Size() > 16<<20 {
 			return errors.New("skill file too large")
 		}
-		size += int(info.Size())
+		size += info.Size()
 		if size > 64<<20 {
 			return errors.New("skill too large")
 		}
@@ -77,7 +77,11 @@ func treeHash(home, name string) (string, error) {
 		if err != nil {
 			return err
 		}
-		fmt.Fprintf(h, "%q %x\n", p, sha256.Sum256(b))
+		rel, err := filepath.Rel(root, p)
+		if err != nil {
+			return err
+		}
+		fmt.Fprintf(h, "%q %x\n", filepath.ToSlash(rel), sha256.Sum256(b))
 		return nil
 	})
 	return fmt.Sprintf("%x", h.Sum(nil)), err
@@ -97,6 +101,7 @@ func skillsCLI() string {
 	return path
 }
 
+const supportedSkillsVersion = "1.12.2"
 const checkOnly = "check only (unattended approval may bypass audit findings)"
 
 func (s *Skills) check(ctx context.Context, home string, source Source) error {
@@ -104,11 +109,11 @@ func (s *Skills) check(ctx context.Context, home string, source Source) error {
 		return errors.New("Skills needs a GitHub source")
 	}
 	if s.CLI == "" {
-		return errors.New("install skills@1.12.2 globally and reapply --with-skills")
+		return errors.New("install skills@" + supportedSkillsVersion + " globally and reapply --with-skills")
 	}
 	v, err := run(ctx, s.CLI, "--version")
-	if err != nil || v != "1.12.2" {
-		return errors.New("Skills requires skills@1.12.2 and Node on PATH")
+	if err != nil || v != supportedSkillsVersion {
+		return errors.New("Skills requires skills@" + supportedSkillsVersion + " and Node on PATH")
 	}
 	out, err := run(ctx, s.CLI, "check", "-g", "--source", source.Name, "--json")
 	var exit *exec.ExitError

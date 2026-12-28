@@ -70,12 +70,40 @@ func (s Source) validate() error {
 	}
 	return nil
 }
+func findImportLine(text string) int {
+	var fence byte
+	fenceLen := 0
+	for i, raw := range strings.Split(text, "\n") {
+		line := strings.TrimSuffix(raw, "\r")
+		trimmed := strings.TrimLeft(line, " \t")
+		if len(trimmed) >= 3 && (trimmed[0] == '`' || trimmed[0] == '~') {
+			ch := trimmed[0]
+			n := 0
+			for n < len(trimmed) && trimmed[n] == ch {
+				n++
+			}
+			if fence == 0 {
+				if ch != '`' || !strings.ContainsRune(trimmed[n:], '`') {
+					fence, fenceLen = ch, n
+					continue
+				}
+			} else if ch == fence && n >= fenceLen && strings.TrimSpace(trimmed[n:]) == "" {
+				fence, fenceLen = 0, 0
+				continue
+			}
+		}
+		if fence == 0 && importDirective.MatchString(line) {
+			return i + 1
+		}
+	}
+	return 0
+}
 func validRules(text string) error {
 	if len(text) > maxRules || !utf8.ValidString(text) || strings.TrimSpace(text) == "" || strings.ContainsAny(text, "\x00\x1b") || strings.Contains(strings.ToLower(text), "aprefs:managed:") {
 		return errors.New("expected nonempty UTF-8 Markdown up to 256 KiB without aprefs markers or control bytes")
 	}
-	if importDirective.MatchString(text) {
-		return errors.New("remove @ imports or mentions from shared rules; Claude may load external files")
+	if line := findImportLine(text); line > 0 {
+		return fmt.Errorf("line %d: remove @ imports or mentions from shared rules; Claude may load external files", line)
 	}
 	return nil
 }
@@ -102,16 +130,22 @@ func github(ctx context.Context, route, auth string, result any) error {
 		if err != nil {
 			return err
 		}
+		req.Header.Set("Accept", "application/vnd.github+json")
+		req.Header.Set("X-GitHub-Api-Version", "2022-11-28")
+		req.Header.Set("User-Agent", "aprefs/"+Version)
 		if auth != "" {
 			req.Header.Set("Authorization", "Bearer "+auth)
 		}
 		resp, err := api.Do(req)
 		if err == nil {
-			data, readErr := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+			data, readErr := io.ReadAll(io.LimitReader(resp.Body, 1<<20+1))
 			resp.Body.Close()
 			switch resp.StatusCode {
 			case 200:
 				if readErr == nil {
+					if len(data) > 1<<20 {
+						return errors.New("GitHub response exceeds 1 MiB limit")
+					}
 					return json.Unmarshal(data, result)
 				}
 			case 404:
@@ -159,6 +193,9 @@ func (s Source) resolve(ctx context.Context, previous, cache string) (string, st
 			return cache, rev, nil
 		}
 	} else {
+		if err := safePath(s.Name); err != nil {
+			return "", "", err
+		}
 		info, err := os.Lstat(s.Name)
 		if err != nil {
 			return "", "", err

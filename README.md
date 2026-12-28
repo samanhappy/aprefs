@@ -2,13 +2,13 @@
 
 **Your agent preferences, everywhere.**
 
-Keep one Markdown file in sync with Claude Code, Codex and Antigravity on each machine. Edit your own notes around the managed section. Check installed global Skills from the same GitHub repository without granting unattended update approval.
+Keep one Markdown file in sync across Claude Code, Codex, and Antigravity on every machine. Keep your own local notes around the managed section, and optionally check global Skills ([`vercel-labs/skills`](https://github.com/vercel-labs/skills)) from the same GitHub repository without granting unattended update approval.
 
 [简体中文](README.zh-CN.md) · [CLI](docs/cli.md) · [Setup and troubleshooting](docs/guide.md) · [Security](SECURITY.md)
 
 ## Try it now
 
-Build with Go 1.27.5 or later. No npm publication yet. From the repository root:
+Not published to npm yet. Build with Go 1.27.5 or later from the repository root:
 
 ```sh
 go build -o aprefs ./cmd/aprefs
@@ -17,23 +17,25 @@ go build -o aprefs ./cmd/aprefs
 ./aprefs status
 ```
 
-The second apply asks before writing to your **real global configuration**. For an isolated trial, see the [guide](docs/guide.md). The standalone executable needs neither Node nor Git for public rules.
+The first `apply` previews changes only; the second `apply` prompts for confirmation before writing to your **real global configuration**. For an isolated trial, see the [isolated evaluation guide](docs/guide.md#isolated-evaluation). The standalone binary requires neither Node.js nor Git for public rules.
 
 ## Across machines
 
-Put [your preferences](examples/rules/global.md) in `rules/global.md` or `RULES.md` in a repository you trust. Repeat the following on each machine, replacing `owner/repo` with your repository:
+Put [your preferences](examples/rules/global.md) in `rules/global.md` or `RULES.md` in a GitHub repository you trust, then run on each machine (replacing `owner/repo` with your repository):
 
 ```sh
 ./aprefs apply owner/repo --auto-sync --with-skills
 ```
 
-After npm publication the equivalent will be `npx aprefs apply owner/repo --auto-sync --with-skills` or `npm install -g aprefs`. Omit `--with-skills` unless you have the supported global Skills CLI. Omit `--auto-sync` for manual sync only. New source instructions can influence future agent actions; review upstream before accepting. Use `--ref` with a commit to pin a revision.
+After npm publication, the equivalent will be `npx aprefs apply owner/repo --auto-sync --with-skills` or `npm install -g aprefs`.
 
-- **One way:** GitHub or local Markdown → global instruction files. No uploads, project edits, memory sync, or aprefs telemetry.
-- **Reversible:** by default only a marked section is managed. Existing text stays outside. `--whole-file` explicitly takes over a complete file.
-- **Conflict aware:** missing files and local edits inside a section stop that target, even at an unchanged revision. Other healthy targets can still sync.
-- **No daemon:** an optional user task runs a stable copy of the native binary, not npx. No automatic binary upgrades.
-- **Skills are check-only:** Skills 1.12.2 requires `--yes` for JSON updates, which can accept critical audit findings. aprefs never installs, changes or removes Skills. See [compatibility](docs/guide.md#skills).
+- **Manual or scheduled:** omit `--auto-sync` for manual sync only. Enabling `--auto-sync` registers a native user task that runs a persistent local copy of the binary—no daemon, no `npx` cache dependency, and no automatic binary upgrades.
+- **Trust boundary:** instructions can influence future agent actions. Review upstream changes before accepting, and use `--ref <commit>` to pin a revision instead of following a moving branch.
+- **One-way and reversible:** GitHub or local Markdown → global instruction files, with no uploads, project edits, memory sync, or telemetry. By default only a marked section is managed so your surrounding notes stay untouched; pass `--whole-file` to manage the entire file.
+- **Conflict-aware:** missing files and local edits inside a managed section block that target—even when the upstream revision has not changed—while healthy targets can still sync.
+- **Skills are check-only:** omit `--with-skills` unless you have global `skills@1.12.2` installed (pass `--with-skills=false` later to turn it off). Because non-interactive JSON updates in Skills 1.12.2 require `--yes`, which can approve critical audit findings, `aprefs` only checks status and never installs, modifies, or removes Skills. See [Skills compatibility](docs/guide.md#skills).
+
+## Day-to-day commands
 
 ```sh
 ./aprefs diff
@@ -43,6 +45,6 @@ After npm publication the equivalent will be `npx aprefs apply owner/repo --auto
 ./aprefs uninstall
 ```
 
-If you see a conflict, copy out edits you want to keep before confirming `restore`. Restore disables the timer; uninstall removes integrations, not backups or independently installed tools. Status reports filesystem state, not what an agent has loaded.
+If a conflict is reported, run `diff` and copy out any local edits you want to keep before confirming `restore`. `restore` disables the timer; `uninstall` refuses unresolved conflicts and removes `aprefs` integrations without deleting backups or independently installed tools. `status` inspects filesystem state and does not guarantee an agent has loaded the file.
 
 [Contributing](CONTRIBUTING.md) · [MIT](LICENSE)

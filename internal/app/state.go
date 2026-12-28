@@ -133,18 +133,17 @@ func (d store) write(s *State, p plan) error {
 			}
 		}
 	}
-	j := &pending{p.Name, p.old.id(), p.newFile.id(), p.next}
-	s.Pending = j
-	if err := d.save(s); err != nil {
-		return err
-	}
 	current, err := read(p.Path)
 	if err != nil {
 		return err
 	}
 	if current != p.old {
-		s.Pending = nil
-		return errors.Join(errors.New("target changed after preview; retry"), d.save(s))
+		return errors.New("target changed after preview; retry")
+	}
+	j := &pending{p.Name, p.old.id(), p.newFile.id(), p.next}
+	s.Pending = j
+	if err := d.save(s); err != nil {
+		return err
 	}
 	if p.old != p.newFile {
 		if !p.newFile.Exists {

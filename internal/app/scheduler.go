@@ -126,7 +126,10 @@ func (s *Schedule) configure(ctx context.Context, home string, interval time.Dur
 	}
 	if s.Installed && (active == nil || runtime.GOOS == "linux" && s.Enabled) {
 		if _, err := j.call(ctx, r, j.remove); err != nil {
-			return errors.New("could not unregister task; check user scheduler")
+			// On Linux, a user may have already manually disabled the timer.
+			if runtime.GOOS != "linux" || active == nil {
+				return errors.New("could not unregister task; check user scheduler")
+			}
 		}
 	}
 	if !enable {

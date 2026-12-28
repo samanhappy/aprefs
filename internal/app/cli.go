@@ -34,19 +34,31 @@ type options struct {
 	cmd, name, path, ref                   string
 	agents                                 []string
 	interval                               time.Duration
-	all, whole, skills                     bool
+	all, whole, skills, skillsSet          bool
 	dry, yes, json, help, version          bool
 	enable, disable, rulesOnly, skillsOnly bool
 	original, background                   bool
 	usage                                  string
 }
 
+func wantsJSON(args []string) bool {
+	for _, a := range args {
+		if a == "--" {
+			return false
+		}
+		if a == "--json" || a == "--json=true" {
+			return true
+		}
+	}
+	return false
+}
+
 func parse(args []string) (o options, err error) {
 	o.usage = usage
-	if len(args) > 1 && args[0] == "--json" {
-		args = append(args[1:], "--json")
+	if len(args) > 1 && (args[0] == "--json" || args[0] == "--json=true") {
+		args = append(slices.Clone(args[1:]), args[0])
 	}
-	o.json = slices.Contains(args, "--json")
+	o.json = wantsJSON(args)
 	if len(args) == 0 || args[0] == "--help" || args[0] == "-h" {
 		o.help = true
 		return
@@ -109,10 +121,11 @@ func parse(args []string) (o options, err error) {
 	} else if o.cmd == "apply" || f.NArg() != 0 {
 		return o, errors.New(o.usage)
 	}
-	if o.all && len(o.agents) > 0 || o.rulesOnly && o.skillsOnly || o.enable && o.disable || (o.enable || o.disable) && (o.rulesOnly || o.skillsOnly || o.background) || o.cmd == "sync" && f.Changed("interval") && !o.enable {
+	if o.all && len(o.agents) > 0 || o.rulesOnly && o.skillsOnly || o.enable && o.disable || (o.enable || o.disable) && (o.rulesOnly || o.skillsOnly || o.background) || (o.cmd == "sync" || o.cmd == "apply") && f.Changed("interval") && !o.enable {
 		return o, errors.New("incompatible options; see command --help")
 	}
 	if o.cmd == "apply" {
+		o.skillsSet = f.Changed("with-skills")
 		if global, _ := f.GetBool("global"); !global {
 			return o, errors.New("only global scope is supported")
 		}
@@ -244,7 +257,7 @@ func Main(args []string, in io.Reader, out, stderr io.Writer) int {
 		r.Error = err.Error()
 	}
 	if !o.background {
-		if o.json || slices.Contains(args, "--json") {
+		if o.json || wantsJSON(args) {
 			json.NewEncoder(out).Encode(r)
 		} else {
 			if code != 2 {

@@ -1,12 +1,15 @@
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { mkdirSync, readFileSync, writeFileSync, copyFileSync, chmodSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync, copyFileSync, chmodSync, rmSync } from 'node:fs';
 import { resolve, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 process.chdir(fileURLToPath(new URL('..', import.meta.url)));
 const pkg = JSON.parse(readFileSync('npm/package.json'));
+const goVersion = readFileSync('internal/app/cli.go', 'utf8').match(/const Version = "([^"]+)"/)?.[1];
+if (goVersion !== pkg.version) throw Error(`Go Version (${goVersion}) must match npm version (${pkg.version})`);
 const out = resolve('dist');
+rmSync(out, { recursive: true, force: true });
 mkdirSync(out, { recursive: true });
 const hashes = [];
 function checksum(name) {

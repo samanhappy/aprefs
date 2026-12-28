@@ -153,6 +153,10 @@ func split(text string) (before, block, after string, err error) {
 	if count != 2 || i < 0 || j < i+len(start) || i > 0 && text[i-1] != '\n' || text[j-1] != '\n' {
 		return "", "", "", bad
 	}
+	afterStart := text[i+len(start):]
+	if !strings.HasPrefix(afterStart, "\n") && !strings.HasPrefix(afterStart, "\r\n") {
+		return "", "", "", bad
+	}
 	j += len(end)
 	if j < len(text) {
 		switch {

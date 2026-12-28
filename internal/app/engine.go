@@ -62,7 +62,7 @@ func execute(ctx context.Context, home string, o options, r *report, confirm fun
 		}
 		if s.Skills.Enabled {
 			r.Notes = append(r.Notes, checkOnly)
-			if v, e := run(ctx, s.Skills.CLI, "--version"); e != nil || v != "1.12.2" {
+			if v, e := run(ctx, s.Skills.CLI, "--version"); e != nil || v != supportedSkillsVersion {
 				r.Notes = append(r.Notes, "Reapply --with-skills with a global Skills installation")
 			}
 		}
@@ -142,7 +142,7 @@ func execute(ctx context.Context, home string, o options, r *report, confirm fun
 				continue
 			}
 			if !filepath.IsAbs(a.Path) || filepath.Dir(a.Path) == home || strings.HasPrefix(a.Path, string(d)+string(filepath.Separator)) || strings.ContainsAny(a.Path, "\r\n\x1b") {
-				return 1, errors.New("unsafe configuration directory; use a dedicated absolute path")
+				return 3, errors.New("unsafe configuration directory; use a dedicated absolute path")
 			}
 			if !source.Remote && rules {
 				info, e := os.Stat(a.Path)
@@ -221,6 +221,8 @@ func execute(ctx context.Context, home string, o options, r *report, confirm fun
 		s.Hash = digest(text)
 		if o.skills {
 			s.Skills = Skills{Enabled: true, CLI: skillsCLI(), Summary: checkOnly, Baseline: s.Skills.Baseline}
+		} else if o.skillsSet {
+			s.Skills = Skills{}
 		}
 	}
 	if !o.skillsOnly {

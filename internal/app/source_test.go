@@ -57,7 +57,11 @@ func TestGitHub(t *testing.T) {
 		}
 		return &http.Response{StatusCode: code, Body: io.NopCloser(strings.NewReader(body)), Header: http.Header{}}, nil
 	})}
-	cli(t, 0, "apply", "owner/repo", "--agent", "codex", "-y")
+	cli(t, 1, "apply", "owner/repo", "--agent", "codex", "--with-skills", "-y")
+	cli(t, 0, "apply", "owner/repo", "--with-skills=false", "-y")
+	if strings.Contains(content(t, filepath.Join(h, ".aprefs/state.json")), `"Enabled": true`) {
+		t.Fatal("expected --with-skills=false to disable Skills")
+	}
 	cli(t, 0, "sync")
 	if downloads != 2 {
 		t.Fatal(downloads)

@@ -1,31 +1,48 @@
 # Command reference
 
-`aprefs --help`, `aprefs --version` and `aprefs COMMAND --help` work offline. Output is uncolored, including when `NO_COLOR` is set. Use `--json` for one report object (PascalCase keys; inspect `Agents[].Action`, `Error`, `LastError`, `AutoSync`, `Skills`, `Notes`). JSON never prompts. `--dry-run` previews mutating commands without creating configuration, locks, tasks or Skills checks. `-y` / `--yes` explicitly authorizes a write in a noninteractive session; it does not override sync conflicts.
+`aprefs --help`, `aprefs --version`, and `aprefs COMMAND --help` work offline. Output is uncolored, including when `NO_COLOR` is set.
+
+- `--json`: emit a single JSON report object (PascalCase keys; inspect `Agents[].Action`, `Error`, `LastError`, `AutoSync`, `Skills`, and `Notes`). Never prompts for confirmation.
+- `--dry-run`: preview mutating commands without creating state, locks, scheduled tasks, or Skills checks.
+- `-y`, `--yes`: authorize writes in non-interactive sessions. Never overrides local conflicts.
 
 | Exit | Meaning |
 | --- | --- |
-| 0 | Completed or successful preview; a diff may be nonempty |
-| 1 | Source, state, I/O, lock or integration error; other operations may have succeeded |
-| 2 | Usage or authorization required |
-| 3 | Blocked target, including drift, unsafe paths or malformed markers |
+| `0` | Completed or successful preview (a diff may be nonempty) |
+| `1` | Source, state, I/O, lock, or integration error (other operations may have succeeded) |
+| `2` | Usage error or confirmation required |
+| `3` | Blocked target (local edits, missing target, unsafe path, or malformed markers) |
 
-## apply SOURCE
+## `apply <source>`
 
-- Use `./file.md`, `./directory`, `owner/repo` or `https://github.com/owner/repo`. Use an explicit local prefix or full URL when ambiguous. A directory or repository searches `rules/global.md`, then `RULES.md`. Never implicitly adopts `AGENTS.md`. `--path relative/file.md` overrides discovery. `--ref branch-or-tag-or-sha` is GitHub-only; default HEAD. Private repository access: `GH_TOKEN`, `GITHUB_TOKEN`, then `gh auth token` for github.com. No token in state.
-- Global only (`-g`, `--global`). First apply detects agents; repeat `--agent claude-code` (alias `claude`), `--agent codex`, `--agent antigravity` (alias `agy`) or use `--all`. Selection adds to the managed set. Reapplying refreshes existing targets too. A source switch replaces the source for **all** targets and keeps the timer; reauthorize Skills separately. Uninstall first to narrow the set or change ownership modes.
-- Default: append a managed section delimited by `<!-- aprefs:managed:start -->` and `<!-- aprefs:managed:end -->`. `--whole-file` replaces the entire file on adoption. Existing whole-file ownership persists on refresh.
-- `--auto-sync [--interval 30m]` registers the native timer. An interval alone never enables scheduling. `--with-skills` enables check-only mode for GitHub sources. Review the source before confirming, especially when following a moving branch.
+Adopt a rule source for global agent instructions or switch an existing source.
 
-## sync
+- **Source formats:** `./file.md`, `./directory`, `owner/repo`, or `https://github.com/owner/repo`. Use an explicit `./` prefix or full URL if a local path matches `owner/repo`.
+- **Rule discovery:** directories and repositories check `rules/global.md`, then `RULES.md` (never `AGENTS.md`). Override with `--path <relative/file.md>`.
+- **GitHub options & auth:** `--ref <branch|tag|sha>` selects a GitHub revision (defaults to `HEAD`). Private repos read `GH_TOKEN`, `GITHUB_TOKEN`, then `gh auth token` for `github.com`. Tokens are never written to state.
+- **Target selection:** global scope only (`-g`, `--global`). First `apply` detects installed agents; repeat `--agent claude-code` (alias `claude`), `--agent codex`, `--agent antigravity` (alias `agy`), or pass `--all`. Selection adds to the managed set, and re-running `apply` refreshes existing targets too.
+- **Switching sources:** applying a different source replaces it for **all** managed targets and keeps the existing timer; re-enable Skills separately if needed. Uninstall first to narrow the managed set or change ownership mode.
+- **Ownership mode:** by default, `aprefs` appends a section bounded by `<!-- aprefs:managed:start -->` and `<!-- aprefs:managed:end -->`. Pass `--whole-file` on first `apply` to replace the entire file (whole-file ownership persists on refresh).
+- **Scheduling & Skills:** `--auto-sync [--interval 30m]` registers the native user timer (`--interval` requires `--auto-sync`). `--with-skills` enables check-only Skills monitoring for GitHub sources; pass `--with-skills=false` to turn it off. Review upstream rules before confirming, especially when tracking a moving branch.
 
-`sync` runs once, including when scheduling is off. Use `--rules-only` or `--skills-only` for a single integration. `sync --enable [--interval 1h]` and `sync --disable` change registration instead of fetching. See [automatic sync](guide.md#automatic-sync).
+## `sync`
 
-## Inspect
+- `aprefs sync`: run one sync pass, even when scheduling is off.
+- `--rules-only` / `--skills-only`: run only rule synchronization or only the Skills check.
+- `aprefs sync --enable [--interval 1h]` / `aprefs sync --disable`: install, update, or remove the native user task without fetching rules (`--interval` requires `--enable`). See [automatic sync](guide.md#automatic-sync).
 
-`status` compares managed hashes locally and checks scheduler registration. `doctor` adds discovery, competing files, cache checks and a source probe. `diff [--agent codex]` fetches the candidate and shows a unified diff of the managed part, not surrounding notes. Do not share private diffs. Status revision identifies the source snapshot, not proof of successful installation on all targets. Check per-target status and last error.
+## `status`, `doctor`, and `diff`
 
-## Recover
+- `status`: compare managed hashes locally and check scheduler registration without network access.
+- `doctor`: run `status` checks plus agent discovery, competing instruction files, local cache/backup integrity, and a live source probe.
+- `diff [--agent codex]`: fetch the candidate source and print a unified diff of the managed content only (surrounding notes are excluded). Avoid sharing diffs from private repositories.
 
-`restore` stops scheduling and backs up current files. For modified or missing targets it restores the last managed snapshot; for clean targets it uses the previous managed snapshot if available. This affects **all** managed agents. Review `restore --dry-run` first. Restore does not roll back the upstream repository; the next sync follows it again.
+The revision shown by `status` identifies the fetched source snapshot; it does not guarantee every target is up to date. Always check per-target actions and `LastError`.
 
-`uninstall` refuses unresolved conflicts. `restore --original` explicitly discards managed edits after backup. Both disable auto-sync, remove sections (preserving surrounding notes), restore original whole files or remove files created by aprefs if empty after removal. Local archives remain. Remove the npm launcher separately with `npm uninstall -g aprefs` if installed.
+## `restore` and `uninstall`
+
+- `restore`: disables auto-sync, backs up current target files, restores modified or missing targets to their last managed snapshot, and rolls clean targets back to the previous managed snapshot when available. Affects **all** managed agents. Preview with `restore --dry-run` first. Does not roll back the upstream repository; the next `sync` will follow upstream again.
+- `uninstall`: refuses unresolved conflicts.
+- `restore --original`: backs up current files and explicitly discards managed edits.
+
+Both `uninstall` and `restore --original` disable auto-sync, remove managed sections (preserving surrounding notes), restore original whole files, or delete files originally created by `aprefs` when empty after removal. Local backups remain under `~/.aprefs/`. Remove the npm launcher separately with `npm uninstall -g aprefs` if installed.
