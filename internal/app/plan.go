@@ -108,10 +108,17 @@ func (d store) prepare(p *plan, s *State, o options, text, rev string) error {
 		return nil
 	}
 	body := render(text, eol(f.Text), t.Whole)
-	if o.cmd == "restore" {
-		id := t.Previous
-		if drift || id == "" {
-			id = t.Hash
+	if o.cmd == "restore" || o.cmd == "rollback" {
+		if o.cmd == "restore" && !drift || o.cmd == "rollback" && t.Previous == "" {
+			p.Action = "unchanged"
+			p.next = &t
+			return nil
+		}
+		id := t.Hash
+		rev = t.Revision
+		if o.cmd == "rollback" {
+			id = t.Previous
+			rev = "restored"
 		}
 		body, err = d.blob("cache", id)
 		if err != nil {
@@ -123,7 +130,6 @@ func (d store) prepare(p *plan, s *State, o options, text, rev string) error {
 				return err
 			}
 		}
-		rev = "restored"
 	}
 	if !t.Whole && managed == "" && before != "" && !strings.HasSuffix(before, "\n") {
 		t.Separator = eol(before)
@@ -136,6 +142,9 @@ func (d store) prepare(p *plan, s *State, o options, text, rev string) error {
 	}
 	if t.Hash != digest(body) {
 		t.Previous = t.Hash
+		if o.cmd == "rollback" {
+			t.Previous = ""
+		}
 		t.Hash = digest(body)
 	}
 	t.Revision = rev
@@ -152,8 +161,8 @@ func (d store) prepare(p *plan, s *State, o options, text, rev string) error {
 	default:
 		p.Action = "update"
 	}
-	if o.cmd == "restore" {
-		p.Action = fmt.Sprintf("restore %s (%s)", t.Hash[:8], p.Action)
+	if o.cmd == "restore" || o.cmd == "rollback" {
+		p.Action = fmt.Sprintf("%s %s (%s)", o.cmd, t.Hash[:8], p.Action)
 	}
 	return nil
 }
