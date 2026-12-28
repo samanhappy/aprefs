@@ -107,14 +107,16 @@ jobs:
         shell: bash
         run: |
           VERSION="${RELEASE_TAG#v}"
-          for attempt in 1 2 3 4 5; do
-            OUT="$(npx --yes "aprefs@${VERSION}" --version 2>/dev/null || true)"
+          for attempt in $(seq 1 12); do
+            TMP_CACHE="$(mktemp -d)"
+            OUT="$(npm_config_cache="$TMP_CACHE" npx --yes "aprefs@${VERSION}" --version || true)"
+            rm -rf "$TMP_CACHE"
             if [[ "$OUT" == "$VERSION" ]]; then
               echo "Verified npx aprefs@${VERSION} -> ${OUT}"
               exit 0
             fi
-            echo "Attempt ${attempt}: waiting for npm registry propagation..."
-            sleep 10
+            echo "Attempt ${attempt}/12: waiting for npm registry propagation (got: ${OUT:-empty})..."
+            sleep 15
           done
           echo "Failed to verify npx aprefs@${VERSION}" >&2
           exit 1

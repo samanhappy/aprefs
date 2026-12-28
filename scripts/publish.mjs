@@ -32,18 +32,15 @@ function isPublished(name, ver) {
   return res.status === 0 && res.stdout.trim() === ver;
 }
 
-for (const name of publishOrder) {
-  const tarball = resolve('dist', `${name}-${version}.tgz`);
-  if (!existsSync(tarball)) {
-    throw new Error(`Missing tarball: ${tarball}. Run "node scripts/package.mjs" first.`);
-  }
+function sleep(ms) {
+  return new Promise(resolve => setTimeout(resolve, ms));
 }
 
-for (const name of publishOrder) {
+function publishPackage(name) {
   const tarball = resolve('dist', `${name}-${version}.tgz`);
   if (!dryRun && isPublished(name, version)) {
     console.log(`Skipping ${name}@${version} (already published on npm)`);
-    continue;
+    return;
   }
 
   const npmArgs = ['publish', tarball, '--access', 'public', '--tag', tag];
@@ -53,5 +50,37 @@ for (const name of publishOrder) {
   console.log(`Publishing ${name}@${version} (tag=${tag}${dryRun ? ', dry-run' : ''})...`);
   execFileSync('npm', npmArgs, { stdio: 'inherit', shell: isWin });
 }
+
+async function waitForPlatformPackages() {
+  const maxAttempts = 30;
+  const intervalMs = 10_000;
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    const pending = platformPackages.filter(name => !isPublished(name, version));
+    if (pending.length === 0) {
+      console.log(`All ${platformPackages.length} platform packages are publicly visible on npm.`);
+      return;
+    }
+    console.log(`Waiting for platform packages to become public (${attempt}/${maxAttempts}): ${pending.join(', ')}`);
+    if (attempt < maxAttempts) await sleep(intervalMs);
+  }
+  throw new Error(`Timed out waiting for platform packages to become public on npm before publishing ${pkg.name}@${version}`);
+}
+
+for (const name of publishOrder) {
+  const tarball = resolve('dist', `${name}-${version}.tgz`);
+  if (!existsSync(tarball)) {
+    throw new Error(`Missing tarball: ${tarball}. Run "node scripts/package.mjs" first.`);
+  }
+}
+
+for (const name of platformPackages) {
+  publishPackage(name);
+}
+
+if (!dryRun && platformPackages.length > 0) {
+  await waitForPlatformPackages();
+}
+
+publishPackage(pkg.name);
 
 console.log(`${dryRun ? 'Dry-run verified' : 'Published'} ${publishOrder.length} packages for aprefs@${version}`);
