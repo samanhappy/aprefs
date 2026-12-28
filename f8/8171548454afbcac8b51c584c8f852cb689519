@@ -1,0 +1,28 @@
+AGENTS.md
+  h_18676a549cd52a 1-7
+CONTRIBUTING.md
+  h_18676a549cd52a 1-20
+README.md
+  h_18676a549cd52a 1-48
+README.zh-CN.md
+  h_18676a549cd52a 1-43
+SECURITY.md
+  h_18676a549cd52a 1-9
+docs/cli.md
+  h_18676a549cd52a 1-31
+docs/guide.md
+  h_18676a549cd52a 1-58
+examples/rules/global.md
+  h_18676a549cd52a 1-5
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "f88171548454afbcac8b51c584c8f852cb689519",
+  "prompts": {},
+  "humans": {
+    "h_18676a549cd52a": {
+      "author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}
