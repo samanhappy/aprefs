@@ -7,7 +7,7 @@ Keep your AI coding preferences in sync across agents and machines. Set it up on
 [简体中文](README.zh-CN.md) · [CLI](docs/cli.md) · [Setup and troubleshooting](docs/guide.md) · [Security](SECURITY.md)
 
 - **One source of truth** — Write your global rules in [plain Markdown](examples/rules/global.md). No aprefs configuration file required.
-- **Cross-agent** — Share rules across Claude Code, Codex, Antigravity, Gemini CLI, OpenCode, GitHub Copilot CLI, Windsurf, and DeepSeek Harness while keeping local notes and project instructions separate. Shared target files (such as `~/.gemini/GEMINI.md` for Antigravity and Gemini CLI) are deduplicated automatically.
+- **Cross-agent** — Share rules across Claude Code, Codex, Antigravity, Gemini CLI, OpenCode, GitHub Copilot CLI, Windsurf, DeepSeek Harness, and Qoder while keeping local notes and project instructions separate. Shared target files (such as `~/.gemini/GEMINI.md` for Antigravity and Gemini CLI) are deduplicated automatically.
 - **Automatic sync** — Opt in to hourly updates using your operating system’s scheduler. No daemon, account with aprefs, or hosted service required.
 - **Conflict protection** — Local changes inside a managed section pause updates for that agent. The others can keep syncing.
 
@@ -66,6 +66,7 @@ Adding `--with-skills` to `apply` keeps read-only monitoring by default; pass `-
 | [GitHub Copilot CLI](https://docs.github.com/en/copilot/how-tos/copilot-cli/customize-copilot/add-custom-instructions) | `copilot-cli` (`copilot`, `github-copilot`, `github-copilot-cli`) | `~/.copilot/copilot-instructions.md` | `COPILOT_HOME` |
 | [Windsurf](https://docs.windsurf.com/windsurf/cascade/memories) | `windsurf` | `~/.codeium/windsurf/memories/global_rules.md` | — |
 | [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness/blob/master/packages/context/agent-instructions/README.md) | `deepseek-harness` (`dsh`, `deepseek`) | `~/.dsh/AGENTS.md` | `DSH_HOME` |
+| [Qoder](https://docs.qoder.com/) | `qoder` (`qoder-cli`, `qodercli`) | `~/.qoder/AGENTS.md` | `QODER_CONFIG_DIR` |
 
 See [Agent compatibility](docs/guide.md#agent-compatibility) for shared paths, fallback precedence, size limits, verification status, and deferred tools (such as Cursor).
 

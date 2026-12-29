@@ -7,7 +7,7 @@
 [English](README.md) · [命令参考](docs/cli.md) · [安装与排错](docs/guide.md) · [安全说明](SECURITY.md)
 
 - **一处维护** — 用[普通 Markdown](examples/rules/global.md) 编写全局规则，无需额外编写 aprefs 配置文件。
-- **跨工具使用** — 支持 Claude Code、Codex、Antigravity、Gemini CLI、OpenCode、GitHub Copilot CLI、Windsurf 和 DeepSeek Harness，各自保留本地笔记，项目指令不受影响；共享同一全局文件（如 Antigravity 与 Gemini CLI 共用 `~/.gemini/GEMINI.md`）时自动去重写入、备份与卸载。
+- **跨工具使用** — 支持 Claude Code、Codex、Antigravity、Gemini CLI、OpenCode、GitHub Copilot CLI、Windsurf、DeepSeek Harness 和 Qoder，各自保留本地笔记，项目指令不受影响；共享同一全局文件（如 Antigravity 与 Gemini CLI 共用 `~/.gemini/GEMINI.md`）时自动去重写入、备份与卸载。
 - **自动同步** — 按需开启系统定时任务，默认每小时更新一次。无需常驻进程、注册 aprefs 账号或自建服务。
 - **冲突保护** — 如果你手动修改了某个工具的托管区块，aprefs 会暂停更新该工具，其他工具仍可正常同步。
 
@@ -66,6 +66,7 @@ npx aprefs skills restore skills.json --dry-run
 | [GitHub Copilot CLI](https://docs.github.com/en/copilot/how-tos/copilot-cli/customize-copilot/add-custom-instructions) | `copilot-cli` (`copilot`, `github-copilot`, `github-copilot-cli`) | `~/.copilot/copilot-instructions.md` | `COPILOT_HOME` |
 | [Windsurf](https://docs.windsurf.com/windsurf/cascade/memories) | `windsurf` | `~/.codeium/windsurf/memories/global_rules.md` | — |
 | [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness/blob/master/packages/context/agent-instructions/README.md) | `deepseek-harness` (`dsh`, `deepseek`) | `~/.dsh/AGENTS.md` | `DSH_HOME` |
+| [Qoder](https://docs.qoder.com/) | `qoder` (`qoder-cli`, `qodercli`) | `~/.qoder/AGENTS.md` | `QODER_CONFIG_DIR` |
 
 共享路径处理、隐式回退、长度限制、验证状态以及暂缓支持的工具（如 Cursor）说明，请参见 [Agent 兼容性](docs/guide.md#agent-compatibility)。
 

@@ -283,6 +283,27 @@ var agentRegistry = []AgentSpec{
 			return w
 		},
 	},
+	{
+		Name:       "qoder",
+		Aliases:    []string{"qoder-cli", "qodercli"},
+		Command:    "qoder",
+		DefaultDir: ".qoder",
+		EnvOverrides: []PathEnv{
+			{Var: "QODER_CONFIG_DIR", Dedicated: true},
+		},
+		RulesFile:                  "AGENTS.md",
+		AllowBackgroundPathRestore: true,
+		Capabilities: Capabilities{
+			GlobalRules:       true,
+			SupportsWholeFile: true,
+		},
+		Inspect: func(home, dir, targetPath string) []string {
+			if p := filepath.Join(dir, "rules"); exists(p) {
+				return []string{"additional rules: " + p}
+			}
+			return nil
+		},
+	},
 }
 
 func registeredAgents() []AgentSpec {

@@ -8,7 +8,7 @@ Install Go matching `go.mod`, then run from the repository root on macOS or Linu
 go build -o aprefs ./cmd/aprefs
 (
   export HOME="$(mktemp -d)"
-  unset CODEX_HOME CLAUDE_CONFIG_DIR GEMINI_CLI_HOME OPENCODE_CONFIG_DIR XDG_CONFIG_HOME COPILOT_HOME DSH_HOME DSH_AGENTS_HOME
+  unset CODEX_HOME CLAUDE_CONFIG_DIR GEMINI_CLI_HOME OPENCODE_CONFIG_DIR XDG_CONFIG_HOME COPILOT_HOME DSH_HOME DSH_AGENTS_HOME QODER_CONFIG_DIR
   cp examples/rules/global.md "$HOME/test.md"
   ./aprefs apply "$HOME/test.md" --all --yes
   ./aprefs status --json
@@ -34,6 +34,7 @@ On Windows, build with `go build -o aprefs.exe ./cmd/aprefs`, isolate `USERPROFI
 | [GitHub Copilot CLI](https://docs.github.com/en/copilot/how-tos/copilot-cli/customize-copilot/add-custom-instructions) | `copilot`, `github-copilot`, `github-copilot-cli` | `~/.copilot/copilot-instructions.md` | `COPILOT_HOME` | Docs + unit tests (not locally installed) | Detected via `copilot` or `~/.copilot` / `$COPILOT_HOME`. Additional `~/.copilot/instructions/*.instructions.md` files may also load alongside `copilot-instructions.md`. |
 | [Windsurf](https://docs.windsurf.com/windsurf/cascade/memories) | — | `~/.codeium/windsurf/memories/global_rules.md` | — | Docs + unit tests (not locally installed) | Detected via `windsurf` or `~/.codeium/windsurf`. Windsurf enforces a 6,000-character limit on `global_rules.md` and truncates overflow; `aprefs` warns when the rendered file exceeds 6,000 characters. |
 | [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness/blob/master/packages/context/agent-instructions/README.md) | `dsh`, `deepseek` | `~/.dsh/AGENTS.md` | `DSH_HOME` | Docs/source + local CLI checked (`dsh` 0.2.1-rc.2) + unit tests | Detected via `dsh` or `~/.dsh` / `$DSH_HOME`. DeepSeek Harness also loads `$DSH_AGENTS_HOME/AGENTS.md` (default `~/.agents/AGENTS.md`) alongside `$DSH_HOME/AGENTS.md`, and applies a 64 KiB (65,536-byte) default instruction bundle budget; `aprefs` warns on both. |
+| [Qoder](https://docs.qoder.com/) | `qoder-cli`, `qodercli` | `~/.qoder/AGENTS.md` | `QODER_CONFIG_DIR` | Docs + unit tests (not locally installed) | Detected via `qoder` or `~/.qoder` / `$QODER_CONFIG_DIR`. Additional user rules under `~/.qoder/rules` (or `$QODER_CONFIG_DIR/rules`) may also apply. |
 
 ### Shared target files
 
