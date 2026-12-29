@@ -28,6 +28,9 @@ func TestAgentRegistryAndAliases(t *testing.T) {
 		"dsh":                "deepseek-harness",
 		"deepseek":           "deepseek-harness",
 		"deepseek-harness":   "deepseek-harness",
+		"qoder":              "qoder",
+		"qoder-cli":          "qoder",
+		"qodercli":           "qoder",
 	}
 	for input, want := range cases {
 		got, err := selectAgents([]string{input})
@@ -86,12 +89,21 @@ func TestNewAgentsLifecycleAndEnvOverrides(t *testing.T) {
 	dshTarget := filepath.Join(dshDir, "AGENTS.md")
 	write(t, filepath.Join(dshAgentsDir, "AGENTS.md"), "shared agents rules")
 
+	// 6. Qoder with QODER_CONFIG_DIR and additional rules directory
+	qoderDir := filepath.Join(h, "qoder-config")
+	t.Setenv("QODER_CONFIG_DIR", qoderDir)
+	qoderTarget := filepath.Join(qoderDir, "AGENTS.md")
+	if err := os.MkdirAll(filepath.Join(qoderDir, "rules"), 0700); err != nil {
+		t.Fatal(err)
+	}
+
 	out := cli(t, 0, "apply", src,
 		"--agent", "gemini",
 		"--agent", "opencode",
 		"--agent", "copilot",
 		"--agent", "windsurf",
 		"--agent", "dsh",
+		"--agent", "qoder",
 		"--yes",
 	)
 	for _, wantWarn := range []string{
@@ -100,13 +112,14 @@ func TestNewAgentsLifecycleAndEnvOverrides(t *testing.T) {
 		"opencode.json may load additional instruction files",
 		"additional rules: " + filepath.Join(copilotDir, "instructions"),
 		"DeepSeek Harness also loads",
+		"additional rules: " + filepath.Join(qoderDir, "rules"),
 	} {
 		if !strings.Contains(out, wantWarn) {
 			t.Fatalf("expected warning %q in output:\n%s", wantWarn, out)
 		}
 	}
 
-	targets := []string{geminiTarget, opencodeTarget, copilotTarget, windsurfTarget, dshTarget}
+	targets := []string{geminiTarget, opencodeTarget, copilotTarget, windsurfTarget, dshTarget, qoderTarget}
 	for _, p := range targets {
 		if !strings.Contains(content(t, p), "rule v1") {
 			t.Fatalf("missing rules in %s", p)
@@ -135,7 +148,7 @@ func TestNewAgentsLifecycleAndEnvOverrides(t *testing.T) {
 	if err := d.save(s); err != nil {
 		t.Fatal(err)
 	}
-	for _, k := range []string{"GEMINI_CLI_HOME", "OPENCODE_CONFIG_DIR", "XDG_CONFIG_HOME", "COPILOT_HOME", "DSH_HOME"} {
+	for _, k := range []string{"GEMINI_CLI_HOME", "OPENCODE_CONFIG_DIR", "XDG_CONFIG_HOME", "COPILOT_HOME", "DSH_HOME", "QODER_CONFIG_DIR"} {
 		t.Setenv(k, "")
 	}
 	write(t, src, "rule v3\n")
@@ -152,6 +165,7 @@ func TestNewAgentsLifecycleAndEnvOverrides(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", xdgDir)
 	t.Setenv("COPILOT_HOME", copilotDir)
 	t.Setenv("DSH_HOME", dshDir)
+	t.Setenv("QODER_CONFIG_DIR", qoderDir)
 	cli(t, 0, "uninstall", "--yes")
 	for _, p := range targets {
 		if exists(p) {

@@ -22,6 +22,7 @@ const env = {
   COPILOT_HOME: '',
   DSH_HOME: '',
   DSH_AGENTS_HOME: '',
+  QODER_CONFIG_DIR: '',
 };
 const opts = { cwd: home, env, encoding: 'utf8' };
 const launcher = join(home, 'node_modules/aprefs/bin/aprefs.js');
