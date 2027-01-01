@@ -54,6 +54,8 @@ npx aprefs skills restore skills.json --dry-run
 
 Adding `--with-skills` to `apply` keeps read-only monitoring by default; pass `--with-skills --skills-sync` or run `aprefs skills sync --enable` to explicitly authorize automatic updates. See [Skills sync, audit gate, and restore](docs/guide.md#skills).
 
+If the scheduler cannot find Node.js on PATH, aprefs also looks beside the saved skills executable (for example, in an NVM installation).
+
 ## Supported agents
 
 | Agent | CLI `--agent` (aliases) | Global target | Env override |

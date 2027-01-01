@@ -54,6 +54,8 @@ npx aprefs skills restore skills.json --dry-run
 
 在 `apply` 上使用 `--with-skills` 默认保持只读检查以向后兼容；如需授权自动更新，请显式使用 `--with-skills --skills-sync` 或运行 `aprefs skills sync --enable`。参见 [Skills 同步、安全审计与恢复](docs/guide.md#skills)。
 
+如果定时任务的 PATH 中找不到 Node.js，aprefs 还会在已记录的 skills 可执行文件所在目录查找（例如 NVM 安装目录）。
+
 ## 支持的 Agent
 
 | Agent | `--agent` 名称（别名） | 全局规则路径 | 环境变量覆盖 |
