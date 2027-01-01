@@ -151,6 +151,15 @@ func runSkillsCmd(ctx context.Context, home, bin string, args ...string) (string
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr
 	cmd.Env = append(os.Environ(), "SKILLS_NO_TELEMETRY=1", "DISABLE_TELEMETRY=1", "DO_NOT_TRACK=1")
+	// launchd may omit the NVM directory containing both skills and node.
+	dir := filepath.Dir(bin)
+	if _, err := exec.LookPath("node"); err != nil && filepath.IsAbs(bin) && !strings.ContainsRune(dir, os.PathListSeparator) && exists(filepath.Join(dir, "node")) {
+		path := dir
+		if current := os.Getenv("PATH"); current != "" {
+			path = current + string(os.PathListSeparator) + dir
+		}
+		cmd.Env = append(cmd.Env, "PATH="+path)
+	}
 	err := cmd.Run()
 	out := strings.TrimSpace(stdout.data.String())
 	if err != nil && out == "" {
@@ -1230,11 +1239,10 @@ func (s *Skills) check(ctx context.Context, home string, source Source, accept b
 	if s.CLI == "" {
 		return errors.New("install skills@" + supportedSkillsVersion + " globally and reapply --with-skills")
 	}
-	v, err := run(ctx, s.CLI, "--version")
-	if err != nil || !compatibleSkills(v) {
-		return errors.New("Skills requires a stable >=1.12.2 release and Node on PATH")
+	if _, err := verifySkillsCLI(ctx, home, s.CLI); err != nil {
+		return err
 	}
-	out, err := run(ctx, s.CLI, "check", "-g", "--source", source.Name, "--json")
+	out, err := runSkillsCmd(ctx, home, s.CLI, "check", "-g", "--source", source.Name, "--json")
 	var exit *exec.ExitError
 	if err != nil && (!errors.As(err, &exit) || exit.ExitCode() != 1) {
 		return errors.New("Skills check failed; run skills check manually")
