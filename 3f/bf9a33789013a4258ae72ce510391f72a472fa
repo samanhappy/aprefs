@@ -1,0 +1,25 @@
+README.md
+  s_48ba37aeb6989a::t_4f03543550218b 57-58
+README.zh-CN.md
+  s_48ba37aeb6989a::t_438bd784650b07 57-58
+internal/app/skills.go
+  s_48ba37aeb6989a::t_c6d833f8595623 154-162,1242-1243,1245
+internal/app/skills_path_test.go
+  s_48ba37aeb6989a::t_779e4490eef17b 1-32
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "3fbf9a33789013a4258ae72ce510391f72a472fa",
+  "prompts": {},
+  "sessions": {
+    "s_48ba37aeb6989a": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2d097-e7de-76a2-bf94-dfd1202f1e43",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}
