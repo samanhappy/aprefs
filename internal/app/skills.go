@@ -170,6 +170,10 @@ func runSkillsCmd(ctx context.Context, home, bin string, args ...string) (string
 }
 
 func treeHashDir(root string) (string, error) {
+	return hashSkillFiles(root, nil)
+}
+
+func hashSkillFiles(root string, verify func(string, []byte) error) (string, error) {
 	if err := safePath(root); err != nil {
 		return "", err
 	}
@@ -204,7 +208,13 @@ func treeHashDir(root string) (string, error) {
 		if err != nil {
 			return err
 		}
-		fmt.Fprintf(h, "%q %x\n", filepath.ToSlash(rel), sha256.Sum256(b))
+		rel = filepath.ToSlash(rel)
+		if verify != nil {
+			if err := verify(rel, b); err != nil {
+				return err
+			}
+		}
+		fmt.Fprintf(h, "%q %x\n", rel, sha256.Sum256(b))
 		return nil
 	})
 	return fmt.Sprintf("%x", h.Sum(nil)), err
@@ -557,6 +567,21 @@ func (s *Skills) listViews(ctx context.Context, home string, sourceFilter, skill
 	return views, nil
 }
 
+// Save the source and path with the baseline. A failed verification must
+// not silently rebind an existing baseline to another installation.
+func (rec *SkillRecord) describe(item discoveredSkill) {
+	rec.Name = item.Name
+	rec.Source = item.Source
+	rec.SourceType = item.SourceType
+	rec.SourceURL = sanitizePortableURL(item.SourceURL)
+	rec.Ref = item.Ref
+	rec.Commit = item.Commit
+	rec.SkillPath = item.SkillPath
+	rec.RenamedFrom = item.RenamedFrom
+	rec.InstallMode = item.InstallMode
+	rec.Agents = item.AgentIDs
+}
+
 // captureBaselines discovers currently installed managed Skills and records
 // their local tree hashes if no baseline exists yet, so local edits made after
 // authorization (e.g. `skills sync --enable`) are protected before the first run.
@@ -576,17 +601,11 @@ func (s *Skills) captureBaselines(ctx context.Context, home, cliPath string) err
 			continue
 		}
 		rec := s.Records[item.Name]
-		rec.Name = item.Name
-		rec.Source = item.Source
-		rec.SourceType = item.SourceType
-		rec.SourceURL = sanitizePortableURL(item.SourceURL)
-		rec.Ref = item.Ref
-		rec.Commit = item.Commit
-		rec.SkillPath = item.SkillPath
-		rec.RenamedFrom = item.RenamedFrom
-		rec.InstallMode = item.InstallMode
-		rec.Agents = item.AgentIDs
-		if s.baselineFor(item.Name) == "" {
+		base := s.baselineFor(item.Name)
+		if base == "" || rec.Source == "" {
+			rec.describe(item)
+		}
+		if base == "" {
 			hash, hashErr := treeHashDir(skillInstallDir(home, item))
 			if hashErr != nil {
 				return fmt.Errorf("%s: cannot capture local baseline: %w", item.Name, hashErr)
@@ -659,16 +678,10 @@ func (s *Skills) syncManaged(ctx context.Context, d store, home string, o option
 		}
 		policy := s.skillPolicy(item)
 		rec := s.Records[item.Name]
-		rec.Name = item.Name
-		rec.Source = item.Source
-		rec.SourceType = item.SourceType
-		rec.SourceURL = sanitizePortableURL(item.SourceURL)
-		rec.Ref = item.Ref
-		rec.Commit = item.Commit
-		rec.SkillPath = item.SkillPath
-		rec.RenamedFrom = item.RenamedFrom
-		rec.InstallMode = item.InstallMode
-		rec.Agents = item.AgentIDs
+		base := s.baselineFor(item.Name)
+		if base == "" {
+			rec.describe(item)
+		}
 
 		if policy != "managed" {
 			views = append(views, SkillView{
@@ -713,8 +726,7 @@ func (s *Skills) syncManaged(ctx context.Context, d store, home string, o option
 			continue
 		}
 
-		base := s.baselineFor(item.Name)
-		if o.acceptBaseline || base == "" {
+		if o.acceptBaseline || base == "" || (base != hash && verifiedInstallation(ctx, home, dir, hash, item, rec)) {
 			base = hash
 			if !o.dry {
 				rec.Baseline = hash
@@ -722,6 +734,7 @@ func (s *Skills) syncManaged(ctx context.Context, d store, home string, o option
 			}
 		}
 		if base != hash {
+			const reason = "local files differ from the baseline and could not be verified against the installed revision"
 			views = append(views, SkillView{
 				Name:        item.Name,
 				Source:      item.Source,
@@ -732,19 +745,20 @@ func (s *Skills) syncManaged(ctx context.Context, d store, home string, o option
 				Agents:      item.AgentIDs,
 				Policy:      policy,
 				Status:      "modified",
-				Detail:      "local modifications detected; save your edits before restoring the original files",
+				Detail:      reason + "; update paused",
 				Modified:    true,
 				HasBackup:   rec.Previous != nil,
 			})
 			if !o.dry {
 				rec.LastStatus = "modified"
-				rec.LastError = "local modifications detected"
+				rec.LastError = reason
 				s.Records[item.Name] = rec
 			}
 			continue
 		}
 
 		if !o.dry {
+			rec.describe(item)
 			s.Records[item.Name] = rec
 		}
 		if _, seen := bySource[item.Source]; !seen {
@@ -1003,6 +1017,21 @@ func (s *Skills) syncManaged(ctx context.Context, d store, home string, o option
 					Detail:     detail,
 					HasBackup:  rec.Previous != nil,
 					Audit:      &audit,
+				})
+				continue
+			}
+
+			// Discovery, installation verification and audits can take time.
+			// Never replace files edited while those requests were in flight.
+			if current, err := treeHashDir(c.dir); err != nil || current != c.hash {
+				blockedCount++
+				rec.LastStatus = "modified"
+				rec.LastError = "local files changed or became unreadable during verification"
+				s.Records[c.item.Name] = rec
+				views = append(views, SkillView{
+					Name: c.item.Name, Source: c.item.Source, SourceType: c.item.SourceType,
+					Agents: c.item.AgentIDs, Policy: "managed", Status: rec.LastStatus,
+					Detail: rec.LastError, Modified: true, HasBackup: rec.Previous != nil, Audit: &audit,
 				})
 				continue
 			}

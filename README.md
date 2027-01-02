@@ -63,6 +63,8 @@ aprefs skills auto on             # Authorize automatic updates
 
 Preview with `aprefs skills auto on --dry-run`. Confirming `auto on` clears saved selections and unaudited exceptions, preserves pauses, exclusions and local baselines, and uses the current shared interval or one hour. Changing the interval also affects scheduled Rules. Use `skills sync --enable` to retain saved selections.
 
+If another tool updated a GitHub Skill, aprefs can verify its files against the installed commit. An exact match lets sync refresh the baseline. Local edits or unverifiable files keep the update paused.
+
 `check` and `update` require audits and protect local edits. A missing audit pauses the update. Keep a copy of edits before resolving conflicts. `resume` only removes a per-Skill pause. See the [Skills guide](docs/guide.md#skills) for advanced scope, audit and restore options.
 
 Adding `--with-skills` to `apply` keeps read-only monitoring by default; pass `--with-skills --skills-sync` or run `aprefs skills sync --enable` to explicitly authorize automatic updates. See [Skills sync, audit gate, and restore](docs/guide.md#skills).
