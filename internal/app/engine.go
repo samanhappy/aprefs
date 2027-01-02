@@ -508,7 +508,9 @@ func executeSkillsSync(ctx context.Context, d store, home string, s *State, o op
 			return 1, errors.New("retry sync --disable to finish cleanup before enabling")
 		}
 		scopeDesc := "all tracked global Skills (excluding paused/excluded items)"
-		if len(o.skillSources) > 0 || len(o.skillNames) > 0 {
+		if o.allSkills {
+			r.Notes = append(r.Notes, "Clear saved source and name filters and require verified audits. Keep local baselines, pauses and exclusions.")
+		} else if len(o.skillSources)+len(o.skillNames)+len(s.Skills.ManagedSources)+len(s.Skills.ManagedSkills) > 0 {
 			scopeDesc = "selected Skills/sources"
 		}
 		r.Notes = append(r.Notes,
@@ -525,7 +527,11 @@ func executeSkillsSync(ctx context.Context, d store, home string, s *State, o op
 		s.Skills.Mode = SkillModeSync
 		s.Skills.AutoSync = true
 		s.Skills.CLI = cliPath
-		if o.allowUnaudited {
+		if o.allSkills {
+			s.Skills.ManagedSources = nil
+			s.Skills.ManagedSkills = nil
+			s.Skills.AllowUnaudited = false
+		} else if o.allowUnaudited {
 			s.Skills.AllowUnaudited = true
 		}
 		if len(o.skillSources) > 0 {
