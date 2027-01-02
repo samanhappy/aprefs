@@ -1,6 +1,6 @@
 {
   "name": "aprefs",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "description": "Keep your AI coding preferences in sync across agents and machines.",
   "repository": "github:samanhappy/aprefs",
   "license": "MIT",
@@ -14,10 +14,10 @@
     "node": ">=18"
   },
   "optionalDependencies": {
-    "aprefs-darwin-arm64": "0.1.1",
-    "aprefs-darwin-x64": "0.1.1",
-    "aprefs-linux-arm64": "0.1.1",
-    "aprefs-linux-x64": "0.1.1",
-    "aprefs-win32-x64": "0.1.1"
+    "aprefs-darwin-arm64": "0.2.0",
+    "aprefs-darwin-x64": "0.2.0",
+    "aprefs-linux-arm64": "0.2.0",
+    "aprefs-linux-x64": "0.2.0",
+    "aprefs-win32-x64": "0.2.0"
   }
 }
