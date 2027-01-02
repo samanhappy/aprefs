@@ -42,17 +42,28 @@ npx aprefs doctor
 
 **Recover a file.** Save local edits you want to keep, then run `npx aprefs restore --agent codex` to repair just Codex. Use `rollback` to return to the previous snapshot or `uninstall` to remove managed rules. These operations disable automatic sync when they change files. A failed scheduler cleanup can be retried with `npx aprefs sync --disable`.
 
-**Sync and restore Skills.** Manage globally installed [Skills](https://github.com/vercel-labs/skills) with audit-gated auto-sync, local-edit protection, backups/rollback, and portable cross-machine manifests—either standalone or alongside Rules:
+**Manage global [Skills](https://github.com/vercel-labs/skills).** Install the official Skills CLI first. Replace `hyperframes` with a name from `aprefs skills list`.
 
 ```sh
-npx aprefs skills list
-npx aprefs skills sync --dry-run
-npx aprefs skills sync --enable
-npx aprefs skills export --out skills.json
-npx aprefs skills restore skills.json --dry-run
+aprefs skills status              # Local changes and saved results
+aprefs skills check               # Live preview without writing
+aprefs skills update hyperframes  # Omit the name for all eligible Skills
+aprefs skills auto on             # Authorize automatic updates
 ```
 
-Use `aprefs skills sync --enable --all` to clear saved source and name filters and require verified audits for all tracked global Skills. Pauses, exclusions and local edit baselines are preserved.
+| Task | Command |
+| --- | --- |
+| Explain a blocked update | `aprefs skills info hyperframes` |
+| Check one Skill online | `aprefs skills check hyperframes` |
+| Show settings or stop automatic updates | `aprefs skills auto` / `aprefs skills auto off` |
+| Enable all tracked Skills every six hours | `aprefs skills auto on --interval 6h` |
+| Pause or resume one Skill | `aprefs skills pause hyperframes` / `aprefs skills resume hyperframes` |
+| Roll back an update and stop automatic Skills updates | `aprefs skills rollback hyperframes` |
+| Export or preview a restore | `aprefs skills export --out skills.json` / `aprefs skills restore skills.json --dry-run` |
+
+Preview with `aprefs skills auto on --dry-run`. Confirming `auto on` clears saved selections and unaudited exceptions, preserves pauses, exclusions and local baselines, and uses the current shared interval or one hour. Changing the interval also affects scheduled Rules. Use `skills sync --enable` to retain saved selections.
+
+`check` and `update` require audits and protect local edits. A missing audit pauses the update. Keep a copy of edits before resolving conflicts. `resume` only removes a per-Skill pause. See the [Skills guide](docs/guide.md#skills) for advanced scope, audit and restore options.
 
 Adding `--with-skills` to `apply` keeps read-only monitoring by default; pass `--with-skills --skills-sync` or run `aprefs skills sync --enable` to explicitly authorize automatic updates. See [Skills sync, audit gate, and restore](docs/guide.md#skills).
 

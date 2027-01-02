@@ -41,6 +41,8 @@ try {
     readFileSync(resolve('dist/standalone-win32-arm64.exe')));
   assert.equal(cli('--version').trim(), version);
   assert.match(cli('--help'), /Your agent preferences/);
+  assert.match(cli('skills', '--help'), /update \[name\]/);
+  assert.match(cli('skills', 'auto'), /Auto-update\s+off/);
   const src = join(home, 'my rules.md');
   writeFileSync(src, 'Be clear.');
   cli('apply', src, '--agent', 'codex', '--agent', 'antigravity', '--agent', 'gemini-cli', '--yes');

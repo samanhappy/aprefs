@@ -662,11 +662,7 @@ case "$1" in
  check) echo '[{"name":"new","scope":"global","source":"org/new","status":"outdated"}]'; exit 1 ;;
  *) exit 9 ;;
 esac`)
-	for _, cmd := range []string{"launchctl", "systemctl"} {
-		if err := atomic(filepath.Join(h, cmd), []byte("#!/bin/sh\ncase \"$*\" in print*|*is-active*) exit 1;; esac\nexit 0\n"), 0700); err != nil {
-			t.Fatal(err)
-		}
-	}
+	mockSkillScheduler(t, h)
 	write(t, filepath.Join(h, ".agents/skills/new/SKILL.md"), "v1")
 	write(t, filepath.Join(h, ".agents/.skill-lock.json"), `{"version":3,"skills":{"new":{"source":"org/new","sourceType":"github","skillPath":"skills/new/SKILL.md"}}}`)
 	d := store(filepath.Join(h, ".aprefs"))
@@ -717,5 +713,21 @@ esac`)
 	cli(t, 3, "sync", "--background")
 	if !strings.Contains(content(t, d.path("state.json")), `"lastStatus": "modified"`) {
 		t.Fatal("local edit did not block update")
+	}
+}
+
+func mockSkillScheduler(t *testing.T, h string) {
+	t.Helper()
+	script := []byte(`#!/bin/sh
+case "$*" in
+  print*|*is-active*) [ -f "$HOME/registered" ]; exit $? ;;
+  *bootstrap*|*enable*) : > "$HOME/registered" ;;
+esac
+exit 0
+`)
+	for _, cmd := range []string{"launchctl", "systemctl"} {
+		if err := atomic(filepath.Join(h, cmd), script, 0700); err != nil {
+			t.Fatal(err)
+		}
 	}
 }

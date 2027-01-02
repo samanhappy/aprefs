@@ -69,6 +69,17 @@ Scheduled processes may not inherit your interactive shell `PATH`, Node.js, GitH
 
 Install the official [Skills CLI](https://github.com/vercel-labs/skills) separately (`npm install -g skills@1.12.2`, Node >=22.20) in a stable location on `PATH`. `aprefs` accepts stable 1.12.x patches starting at 1.12.2 and works directly with existing global `npx skills` installations across multiple repositories, partial installs, and per-skill agent mappings without directory migration or extra config files.
 
+### Everyday commands
+
+Use `aprefs skills status` for an overview and `aprefs skills info <name>` for the installed revision, policy, local changes and saved result. These read local data. `aprefs skills list` includes agent mappings.
+
+- `aprefs skills check [name]` checks upstream and audit data without writing files or replacing saved results. `aprefs skills update [name]` uses the same checks and backs up eligible Skills before invoking the official updater. Both require verified audits even if advanced sync has a saved exception. Neither command enables scheduling.
+- `aprefs skills auto` displays the configuration. `auto on --dry-run` previews all tracked global Skills as the scope. Confirm `auto on` to clear source/name selections and unaudited exceptions. It keeps the active shared schedule or defaults to hourly. `auto on --interval 6h` also changes the interval for scheduled Rules. `auto off` leaves scheduled Rules running.
+- `aprefs skills pause <name>` skips manual and scheduled updates. `resume <name>` removes only that pause. A source pause, exclusion, audit finding or local edit can still prevent updates. Use advanced `sync --resume --source owner/repo` for a source pause and `sync --include --skill <name>` for an explicit exclusion.
+- Missing audits and flagged audits both stop updates. Review the link in `info` or `check`. For local changes, save your edits before restoring the original files. Only accept a new baseline if you trust those files and are ready for an update to replace them.
+
+All commands support `--json`. Exit code 3 means one or more updates were held for review. Code 1 indicates a failure and 2 indicates invalid arguments or missing confirmation.
+
 ### Two modes: read-only check vs. authorized auto-sync
 
 - **Read-only check mode** (`aprefs apply owner/repo --with-skills`): backward-compatible monitoring only. Runs `skills check -g --source owner/repo --json` and tracks local baselines without modifying skills.
