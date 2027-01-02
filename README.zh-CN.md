@@ -63,6 +63,8 @@ aprefs skills auto on             # 授权自动更新
 
 可先运行 `aprefs skills auto on --dry-run` 预览。确认开启后会清除来源、名称限制和免审授权，保留暂停、排除设置和本地修改基线。默认沿用已有调度间隔，首次启用默认每小时一次。修改间隔也会影响共享定时任务的 Rules。如需保留已选范围，使用 `aprefs skills sync --enable`。
 
+如果其他工具更新了 GitHub Skill，aprefs 会对照安装记录中的提交核验文件。只有目录和文件内容完全匹配，同步时才会刷新基线。存在本地修改或无法验证时仍会暂停更新。
+
 `check` 和 `update` 强制安全审计并保护本地修改。缺少审计记录时会暂停更新。处理冲突前请先另存本地修改。`resume` 仅解除单个 Skill 的手动暂停。更多选项见 [Skills 指南](docs/guide.md#skills)。
 
 在 `apply` 上使用 `--with-skills` 默认保持只读检查以向后兼容；如需授权自动更新，请显式使用 `--with-skills --skills-sync` 或运行 `aprefs skills sync --enable`。参见 [Skills 同步、安全审计与恢复](docs/guide.md#skills)。
