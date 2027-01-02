@@ -1,0 +1,48 @@
+internal/app/cli.go
+  s_48ba37aeb6989a::t_2d367281815539 161-168,426
+  s_48ba37aeb6989a::t_43f92278afb874 37-46,95-98,100,104,153,174-175,181-183,188-189
+  s_48ba37aeb6989a::t_3fa61df133921d 99,101-103,105,149-152,154,176-180,184-187,206,355,378-380,425,427,502
+internal/app/skills.go
+  s_48ba37aeb6989a::t_fc3b9f0530e308 533-538,735,767-770,970
+  s_48ba37aeb6989a::t_43f92278afb874 623,628,632-633
+  s_48ba37aeb6989a::t_3fa61df133921d 69,526-530,551-552,617-622,624-627,629-631
+README.md
+  s_48ba37aeb6989a::t_ad83d82c1c2843 45,48-51,54-66
+internal/app/engine.go
+  s_48ba37aeb6989a::t_3fa61df133921d 11,30,317-321,323-327,330-331,336-339,341,455,631-633
+  s_48ba37aeb6989a::t_43f92278afb874 37,316,322,328-329,340,349-350,605
+  s_48ba37aeb6989a::t_fc3b9f0530e308 38,342-348,520,635-637
+  s_48ba37aeb6989a::t_e038527165c84d 31-36
+internal/app/skills_display.go
+  s_48ba37aeb6989a::t_fc3b9f0530e308 71-74,87-98,101,116,137,139,145-155,160-162
+  s_48ba37aeb6989a::t_3fa61df133921d 1-70,75-85,99-100,102-115,117-136,138,140-144,156-159,163-168
+  s_48ba37aeb6989a::t_c1b6998e03bf71 86
+README.zh-CN.md
+  s_48ba37aeb6989a::t_ad83d82c1c2843 45,48-51,54-66
+internal/app/skills_daily_test.go
+  s_48ba37aeb6989a::t_2d367281815539 4,83-92
+  s_48ba37aeb6989a::t_c8f13b4b193a32 1-3,5-82,93-105
+scripts/smoke.mjs
+  s_48ba37aeb6989a::t_2d367281815539 44-45
+internal/app/skills_sync_test.go
+  s_48ba37aeb6989a::t_c8f13b4b193a32 665,718-728,730-731
+  s_48ba37aeb6989a::t_86fc87798b9da0 729,732-733
+docs/guide.md
+  s_48ba37aeb6989a::t_ad83d82c1c2843 72-82
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "a3fb0939713c80d1a973fff46565f49c931e7c1c",
+  "prompts": {},
+  "sessions": {
+    "s_48ba37aeb6989a": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2d097-e7de-76a2-bf94-dfd1202f1e43",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}
