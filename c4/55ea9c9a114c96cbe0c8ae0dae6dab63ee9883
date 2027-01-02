@@ -1,0 +1,34 @@
+internal/app/skills_external_test.go
+  s_48ba37aeb6989a::t_d7e49799dcead7 1-5,7-46,49-55,57-59,63-69,113-129,137-141
+  s_48ba37aeb6989a::t_e9c5b62536c79a 6,47-48,56,60-62,70-89,99-112,130-136
+  s_48ba37aeb6989a::t_f89df521818ea4 90-98
+internal/app/skills.go
+  s_48ba37aeb6989a::t_f89df521818ea4 604-605,608,737,748,754,1031-1035
+  s_48ba37aeb6989a::t_67229bf4a473bd 173-176,211-217,572-583,1037
+  s_48ba37aeb6989a::t_e9c5b62536c79a 570-571,606-607,681-684,729,761,1024-1030
+  s_48ba37aeb6989a::t_00f2b204953c00 584,1036,1038
+README.md
+  s_48ba37aeb6989a::t_f89df521818ea4 66-67
+README.zh-CN.md
+  s_48ba37aeb6989a::t_f89df521818ea4 66-67
+internal/app/skills_external.go
+  s_48ba37aeb6989a::t_67229bf4a473bd 1-71
+docs/guide.md
+  s_48ba37aeb6989a::t_f89df521818ea4 100
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "c455ea9c9a114c96cbe0c8ae0dae6dab63ee9883",
+  "prompts": {},
+  "sessions": {
+    "s_48ba37aeb6989a": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2d097-e7de-76a2-bf94-dfd1202f1e43",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}
