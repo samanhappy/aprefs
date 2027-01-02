@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"time"
 )
 
 func execute(ctx context.Context, home string, o options, r *report, confirm func() bool) (code int, failure error) {
@@ -26,7 +27,15 @@ func execute(ctx context.Context, home string, o options, r *report, confirm fun
 		}
 	}
 	d := store(filepath.Join(home, ".aprefs"))
-	inspect := o.cmd == "status" || o.cmd == "doctor" || (o.cmd == "skills" && (o.subcmd == "list" || o.subcmd == "export"))
+	inspect := o.cmd == "status" || o.cmd == "doctor"
+	if o.cmd == "skills" {
+		switch o.subcmd {
+		case "list", "export", "status", "info":
+			inspect = true
+		case "auto":
+			inspect = !o.enable && !o.disable
+		}
+	}
 	mutate := !inspect && o.cmd != "diff" && !o.dry
 	if mutate {
 		unlock, err := lock(string(d))
@@ -304,10 +313,40 @@ func runStateSkillsSync(ctx context.Context, d store, home string, s *State, o o
 
 func executeSkills(ctx context.Context, d store, home string, s *State, o options, r *report, confirm func() bool) (int, error) {
 	switch o.subcmd {
-	case "list":
+	case "auto":
+		if !o.enable && !o.disable {
+			return 0, nil
+		}
+		if o.enable && o.interval == 0 {
+			o.interval = time.Hour
+			if s.Schedule.Enabled {
+				interval, err := time.ParseDuration(s.Schedule.Interval)
+				if err != nil || interval < time.Minute || interval >= 24*time.Hour || interval%time.Minute != 0 {
+					return 1, errors.New("invalid saved interval; specify --interval")
+				}
+				o.interval = interval
+			}
+		}
+		return executeSkillsSync(ctx, d, home, s, o, r, confirm)
+	case "list", "status", "info", "pause", "resume":
 		views, err := s.Skills.listViews(ctx, home, o.skillSources, o.skillNames, o.agents)
 		if err != nil {
 			return 1, err
+		}
+		if o.subcmd == "info" || o.pause || o.resume {
+			if len(views) != 1 {
+				return 1, unknownSkill(o.skillNames[0])
+			}
+			if o.pause || o.resume {
+				o.skillNames = []string{views[0].Name}
+				code, err := executeSkillsSync(ctx, d, home, s, o, r, confirm)
+				if err == nil {
+					v := views[0]
+					policy := s.Skills.skillPolicy(discoveredSkill{Name: v.Name, Source: v.Source, SourceType: v.SourceType})
+					r.Notes = []string{fmt.Sprintf("%s: %s. Run aprefs skills info %s for details.", v.Name, policy, v.Name)}
+				}
+				return code, err
+			}
 		}
 		r.SkillItems = views
 		if len(views) == 0 {
@@ -413,7 +452,7 @@ func executeSkills(ctx context.Context, d store, home string, s *State, o option
 		}
 		return 0, nil
 
-	case "sync":
+	case "sync", "check", "update":
 		return executeSkillsSync(ctx, d, home, s, o, r, confirm)
 	}
 	return 2, errors.New("unknown skills subcommand")
@@ -478,6 +517,7 @@ func executeSkillsSync(ctx context.Context, d store, home string, s *State, o op
 			return 0, nil
 		}
 		s.Skills.AutoSync = false
+		s.Skills.Summary = ""
 		if s.Source.Name == "" && (s.Schedule.Installed || s.Schedule.Enabled) {
 			cleanup, err := stopSchedule(ctx, d, home, s, run)
 			r.state(s)
@@ -562,7 +602,7 @@ func executeSkillsSync(ctx context.Context, d store, home string, s *State, o op
 			r.state(s)
 			return 1, err
 		}
-		s.Skills.Summary = "auto-sync enabled (" + o.interval.String() + ")"
+		s.Skills.Summary = ""
 		if err := d.save(s); err != nil {
 			return 1, err
 		}
@@ -588,7 +628,13 @@ func executeSkillsSync(ctx context.Context, d store, home string, s *State, o op
 		persist = func() error { return d.save(s) }
 	}
 	views, err := s.Skills.syncManaged(ctx, d, home, o, persist)
+	if err != nil && views == nil {
+		return 1, err
+	}
 	r.SkillItems = views
+	if len(views) == 0 && err == nil {
+		r.Notes = append(r.Notes, "No matching global Skills installed.")
+	}
 	if !o.dry {
 		if saveErr := d.save(s); saveErr != nil {
 			return 1, errors.Join(err, saveErr)

@@ -42,17 +42,28 @@ npx aprefs doctor
 
 **恢复规则** — 先另存需要保留的本地修改，再用 `npx aprefs restore --agent codex` 单独修复 Codex。需要回退到上一版时用 `rollback`，解除托管时用 `uninstall`。这些操作在修改文件时会关闭自动同步。如果系统任务清理失败，可用 `npx aprefs sync --disable` 重试清理。
 
-**自动同步与跨机器恢复 Skills** — 兼容已有 `npx skills` 全局安装，支持多来源、部分安装、安全审计门禁、本地修改保护、更新前备份与回滚，以及可移植清单导出与恢复（可独立于 Rules 使用，也可与 Rules 组合）：
+**管理全局 [Skills](https://github.com/vercel-labs/skills)**。请先安装官方 Skills CLI。将示例中的 `hyperframes` 换成 `aprefs skills list` 列出的名称。
 
 ```sh
-npx aprefs skills list
-npx aprefs skills sync --dry-run
-npx aprefs skills sync --enable
-npx aprefs skills export --out skills.json
-npx aprefs skills restore skills.json --dry-run
+aprefs skills status              # 查看本地修改和已保存的检查结果
+aprefs skills check               # 联网检查，不写入配置或更新文件
+aprefs skills update hyperframes  # 省略名称则更新全部符合条件的 Skills
+aprefs skills auto on             # 授权自动更新
 ```
 
-运行 `aprefs skills sync --enable --all` 可清除已保存的来源和名称限制，对所有受追踪的全局 Skills 强制执行安全审计。已有的暂停、排除设置和本地修改基线会保留。
+| 任务 | 命令 |
+| --- | --- |
+| 查看更新受阻原因 | `aprefs skills info hyperframes` |
+| 联网检查单个 Skill | `aprefs skills check hyperframes` |
+| 查看配置或关闭自动更新 | `aprefs skills auto` / `aprefs skills auto off` |
+| 开启全部受追踪 Skills 每六小时更新 | `aprefs skills auto on --interval 6h` |
+| 暂停或恢复单个 Skill | `aprefs skills pause hyperframes` / `aprefs skills resume hyperframes` |
+| 回滚一次更新并关闭 Skills 自动更新 | `aprefs skills rollback hyperframes` |
+| 导出清单或预览恢复 | `aprefs skills export --out skills.json` / `aprefs skills restore skills.json --dry-run` |
+
+可先运行 `aprefs skills auto on --dry-run` 预览。确认开启后会清除来源、名称限制和免审授权，保留暂停、排除设置和本地修改基线。默认沿用已有调度间隔，首次启用默认每小时一次。修改间隔也会影响共享定时任务的 Rules。如需保留已选范围，使用 `aprefs skills sync --enable`。
+
+`check` 和 `update` 强制安全审计并保护本地修改。缺少审计记录时会暂停更新。处理冲突前请先另存本地修改。`resume` 仅解除单个 Skill 的手动暂停。更多选项见 [Skills 指南](docs/guide.md#skills)。
 
 在 `apply` 上使用 `--with-skills` 默认保持只读检查以向后兼容；如需授权自动更新，请显式使用 `--with-skills --skills-sync` 或运行 `aprefs skills sync --enable`。参见 [Skills 同步、安全审计与恢复](docs/guide.md#skills)。
 

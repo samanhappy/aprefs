@@ -66,6 +66,7 @@ type Skills struct {
 
 // SkillView is the user-facing and JSON representation of a globally installed skill.
 type SkillView struct {
+	Commit      string            `json:"commit,omitempty"`
 	Name        string            `json:"name"`
 	Source      string            `json:"source,omitempty"`
 	SourceType  string            `json:"sourceType,omitempty"`
@@ -522,20 +523,19 @@ func (s *Skills) listViews(ctx context.Context, home string, sourceFilter, skill
 		}
 		rec := s.Records[item.Name]
 		policy := s.skillPolicy(item)
-		status := rec.LastStatus
-		if status == "" {
-			status = "tracked"
-			if policy == "untracked" || policy == "local" || policy == "paused" || policy == "excluded" {
-				status = policy
-			}
+		status, detail := rec.LastStatus, rec.LastError
+		if policy != "managed" {
+			status, detail = policy, ""
+		} else if slices.Contains([]string{"", "paused", "excluded", "unmanaged", "untracked", "local", "modified"}, status) {
+			status, detail = "tracked", ""
 		}
 		modified := false
-		if dir := skillInstallDir(home, item); exists(dir) {
-			if hash, err := treeHashDir(dir); err == nil {
-				if base := s.baselineFor(item.Name); base != "" && base != hash {
-					modified = true
-					status = "modified"
-				}
+		if base := s.baselineFor(item.Name); base != "" {
+			if hash, err := treeHashDir(skillInstallDir(home, item)); err != nil {
+				status, detail = "failed", "cannot verify local files: "+err.Error()
+			} else if base != hash {
+				modified = true
+				status, detail = "modified", "local modifications detected"
 			}
 		}
 		views = append(views, SkillView{
@@ -548,7 +548,8 @@ func (s *Skills) listViews(ctx context.Context, home string, sourceFilter, skill
 			Agents:      item.AgentIDs,
 			Policy:      policy,
 			Status:      status,
-			Detail:      rec.LastError,
+			Detail:      detail,
+			Commit:      item.Commit,
 			Modified:    modified,
 			HasBackup:   rec.Previous != nil,
 		})
@@ -612,6 +613,23 @@ func (s *Skills) syncManaged(ctx context.Context, d store, home string, o option
 	items, lockPath, err := discoverGlobalSkills(ctx, home, cliPath)
 	if err != nil {
 		return nil, err
+	}
+	if (o.subcmd == "update" || o.subcmd == "check") && len(o.skillNames) == 1 {
+		found := false
+		for _, item := range items {
+			if matchesAnySkill(item.Name, o.skillNames) {
+				if found {
+					return nil, unknownSkill(o.skillNames[0])
+				}
+				found = true
+				if policy := s.skillPolicy(item); policy != "managed" {
+					return nil, fmt.Errorf("%s is %s; run aprefs skills info %s", item.Name, policy, item.Name)
+				}
+			}
+		}
+		if !found {
+			return nil, unknownSkill(o.skillNames[0])
+		}
 	}
 	if !o.dry && s.CLI == "" {
 		s.CLI = cliPath
@@ -714,7 +732,7 @@ func (s *Skills) syncManaged(ctx context.Context, d store, home string, o option
 				Agents:      item.AgentIDs,
 				Policy:      policy,
 				Status:      "modified",
-				Detail:      "local modifications detected; update paused (run with --accept-baseline to trust local edits)",
+				Detail:      "local modifications detected; save your edits before restoring the original files",
 				Modified:    true,
 				HasBackup:   rec.Previous != nil,
 			})
@@ -746,6 +764,10 @@ func (s *Skills) syncManaged(ctx context.Context, d store, home string, o option
 	}
 
 	allowUnaudited := o.allowUnaudited || s.AllowUnaudited
+	// Daily commands never inherit exceptions granted to advanced sync.
+	if o.subcmd == "check" || o.subcmd == "update" {
+		allowUnaudited = false
+	}
 
 	for _, src := range sourceOrder {
 		group := bySource[src]
@@ -945,7 +967,7 @@ func (s *Skills) syncManaged(ctx context.Context, d store, home string, o option
 			}
 			if (audit.Status == AuditUnverified || audit.Status == AuditUnavailable) && !allowUnaudited {
 				blockedCount++
-				detail := audit.Reason + " (update paused; review manually or pass --allow-unaudited)"
+				detail := audit.Reason + " (update paused; review the audit before updating)"
 				if !o.dry {
 					rec.LastStatus = "audit_unverified"
 					rec.LastError = detail

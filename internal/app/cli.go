@@ -34,7 +34,16 @@ Usage: aprefs <command> [options]
 Run aprefs <command> --help for options. Use --version for the version.`
 
 const skillsUsage = `Usage: aprefs skills <subcommand> [options]
-  list            List globally installed Skills, sources, agents, and sync status
+  status          Show automatic updates, local changes and last results
+  list            List installed Skills, sources and agents
+  info <name>     Inspect one Skill and explain blocked updates
+  check [name]    Check for updates without changing files
+  update [name]   Update eligible Skills after safety checks
+  auto [on|off]   Show settings, enable all tracked Skills or disable updates
+  pause <name>    Pause updates for one Skill
+  resume <name>   Remove a per-Skill pause
+
+Advanced:
   sync            Sync managed Skills or configure Skills auto-sync and policy
   rollback        Revert Skills to their pre-update backup snapshots
   export          Export a portable Skills manifest for cross-machine restore
@@ -83,6 +92,17 @@ func parseSkills(args []string, o *options) error {
 	f.BoolVar(&o.json, "json", false, "Emit structured JSON")
 
 	switch o.subcmd {
+	case "status", "info":
+	case "check":
+		o.dry = true
+	case "update":
+		f.BoolVarP(&o.yes, "yes", "y", false, "Confirm updates without prompting (safety checks still apply)")
+	case "auto":
+		f.BoolVarP(&o.yes, "yes", "y", false, "Authorize all tracked global Skills with required audits")
+		f.DurationVar(&o.interval, "interval", 0, "Shared schedule for auto on (default: current interval or 1h)")
+		f.BoolVar(&o.dry, "dry-run", false, "Preview a schedule change")
+	case "pause", "resume":
+		o.pause, o.resume = o.subcmd == "pause", o.subcmd == "resume"
 	case "list":
 		f.StringArrayVar(&o.skillSources, "source", nil, "Filter by source repository (repeatable)")
 		f.StringArrayVar(&o.skillNames, "skill", nil, "Filter by skill name (repeatable)")
@@ -126,17 +146,47 @@ func parseSkills(args []string, o *options) error {
 	}
 	arg := ""
 	switch o.subcmd {
+	case "check", "update":
+		arg = " [name]"
+	case "info", "pause", "resume":
+		arg = " <name>"
+	case "auto":
+		arg = " [on|off]"
 	case "rollback":
 		arg = " [skill...]"
 	case "restore":
 		arg = " <file>"
 	}
 	o.usage = "Usage: aprefs skills " + o.subcmd + arg + " [options]\n" + f.FlagUsages()
+	switch o.subcmd {
+	case "auto":
+		o.usage += "\nShow settings with no arguments. Use auto on --dry-run to preview clearing filters and requiring audits. Auto off leaves scheduled Rules running."
+	case "check", "update":
+		o.usage += "\nOmit the name for all managed Skills. Missing audits and local edits pause updates. Use check for a read-only preview."
+	case "info", "status":
+		o.usage += "\nShows saved results and local changes. Use aprefs skills check for live results."
+	}
 	if o.help {
 		return nil
 	}
 
 	switch o.subcmd {
+	case "auto":
+		switch {
+		case f.NArg() == 0 && !f.Changed("interval") && !o.yes && !o.dry:
+		case f.NArg() == 1 && f.Arg(0) == "on":
+			o.enable, o.allSkills = true, true
+		case f.NArg() == 1 && f.Arg(0) == "off" && !f.Changed("interval"):
+			o.disable = true
+		default:
+			return errors.New(o.usage)
+		}
+	case "info", "pause", "resume", "check", "update":
+		if f.NArg() == 1 && strings.TrimSpace(f.Arg(0)) != "" {
+			o.skillNames = []string{strings.TrimSpace(f.Arg(0))}
+		} else if f.NArg() != 0 || (o.subcmd != "check" && o.subcmd != "update") {
+			return errors.New(o.usage)
+		}
 	case "rollback":
 		o.skillNames = append(o.skillNames, f.Args()...)
 	case "restore":
@@ -153,7 +203,7 @@ func parseSkills(args []string, o *options) error {
 		}
 	}
 
-	if o.subcmd == "sync" {
+	if o.subcmd == "sync" || (o.subcmd == "auto" && f.Changed("interval")) {
 		if o.allSkills && (!o.enable || len(o.skillSources) > 0 || len(o.skillNames) > 0 || o.acceptBaseline || o.allowUnaudited) {
 			return errors.New("--all requires --enable and cannot be combined with --source, --skill, --accept-baseline or --allow-unaudited")
 		}
@@ -302,6 +352,7 @@ type report struct {
 	Error                         string   `json:",omitempty"`
 	DryRun                        bool
 	rawManifest                   bool
+	skillCommand                  string
 }
 
 func (r *report) state(s *State) {
@@ -323,6 +374,9 @@ func (r report) show(out io.Writer) {
 	}
 	if r.DryRun {
 		fmt.Fprintln(out, "Dry run — no changes")
+	}
+	if r.showDailySkills(out) {
+		return
 	}
 	if r.Source.Name != "" {
 		ref := r.Source.Ref
@@ -368,15 +422,10 @@ func (r report) show(out io.Writer) {
 		fmt.Fprint(out, p.Diff)
 	}
 	if r.Skills.Enabled {
-		mode := string(r.Skills.effectiveMode())
-		if r.Skills.AutoSync {
-			mode += " (auto)"
+		fmt.Fprintf(out, "\nSkills     %s · auto-update %s\n", r.Skills.effectiveMode(), r.skillAuto())
+		if r.Skills.Summary != "" && !strings.HasPrefix(r.Skills.Summary, "auto-sync enabled") {
+			fmt.Fprintln(out, "Last result", strings.TrimPrefix(r.Skills.Summary, "auto-sync: "))
 		}
-		summary := r.Skills.Summary
-		if summary == "" {
-			summary = mode
-		}
-		fmt.Fprintln(out, "\nSkills    ", summary)
 	} else if len(r.SkillItems) == 0 && len(r.SkillRestore) == 0 {
 		fmt.Fprintln(out, "\nSkills     off")
 	}
@@ -450,7 +499,7 @@ func Main(args []string, in io.Reader, out, stderr io.Writer) int {
 		}
 		return 0
 	}
-	r := &report{DryRun: o.dry}
+	r := &report{DryRun: o.dry, skillCommand: o.subcmd}
 	code := 2
 	if err == nil {
 		var home string
