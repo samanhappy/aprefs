@@ -74,6 +74,12 @@ Install the official [Skills CLI](https://github.com/vercel-labs/skills) separat
 - **Read-only check mode** (`aprefs apply owner/repo --with-skills`): backward-compatible monitoring only. Runs `skills check -g --source owner/repo --json` and tracks local baselines without modifying skills.
 - **Audit-gated auto-sync mode** (`aprefs skills sync`, `aprefs skills sync --enable`, or `aprefs apply owner/repo --auto-sync --with-skills --skills-sync`): requires explicit user confirmation (or `--yes`). Can run independently without configuring Rules, or alongside Rules on the shared OS scheduler.
 
+### Expand automatic updates to all tracked global Skills
+
+Plain `aprefs skills sync --enable` keeps saved selections. Preview the change with `aprefs skills sync --enable --all --dry-run`, then remove `--dry-run` and confirm. This clears saved source and name filters and revokes any previous permission to update without an audit. Existing pauses, exclusions and local baselines remain in effect. Newly managed Skills without a baseline use their current files as the starting point.
+
+`--all` requires `--enable` and conflicts with `--source`, `--skill`, `--allow-unaudited` and `--accept-baseline`. The shared schedule defaults to hourly. Pass `--interval` to set a different frequency.
+
 ### Security audit gate and upstream CLI boundaries
 
 Upstream `skills update --json` requires `-y`, which bypasses even critical `skills.sh` audit findings in `vercel-labs/skills`, and `skills` fails open when audit requests fail or telemetry is disabled. To close this gap without reimplementing a package manager:

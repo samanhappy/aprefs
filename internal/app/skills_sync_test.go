@@ -646,3 +646,76 @@ exit 9
 		t.Fatal("expected error when lockfile is missing during recovery")
 	}
 }
+
+func TestSkillsEnableAll(t *testing.T) {
+	h := sandbox(t)
+	for _, args := range [][]string{
+		{}, {"--enable", "--source", "org/new"}, {"--enable", "--skill", "new"},
+		{"--enable", "--accept-baseline"}, {"--enable", "--allow-unaudited"},
+	} {
+		cli(t, 2, append([]string{"skills", "sync", "--all"}, args...)...)
+	}
+	cliPath := writeFakeSkillsCLI(t, h, `
+case "$1" in
+ --version) echo 1.12.2 ;;
+ list) echo '[{"name":"new","scope":"global","source":"org/new","sourceType":"github","status":"tracked"}]' ;;
+ check) echo '[{"name":"new","scope":"global","source":"org/new","status":"outdated"}]'; exit 1 ;;
+ *) exit 9 ;;
+esac`)
+	for _, cmd := range []string{"launchctl", "systemctl"} {
+		if err := atomic(filepath.Join(h, cmd), []byte("#!/bin/sh\ncase \"$*\" in print*|*is-active*) exit 1;; esac\nexit 0\n"), 0700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write(t, filepath.Join(h, ".agents/skills/new/SKILL.md"), "v1")
+	write(t, filepath.Join(h, ".agents/.skill-lock.json"), `{"version":3,"skills":{"new":{"source":"org/new","sourceType":"github","skillPath":"skills/new/SKILL.md"}}}`)
+	d := store(filepath.Join(h, ".aprefs"))
+	s := &State{Schema: 1, Targets: map[string]Target{}, Skills: Skills{
+		Enabled: true, CLI: cliPath, ManagedSources: []string{"org/old"}, ManagedSkills: []string{"old"},
+		AllowUnaudited: true, PausedSources: []string{"org/paused"}, ExcludedSources: []string{"org/excluded"},
+		Records: map[string]SkillRecord{"old": {Baseline: "original", Paused: true}, "skip": {Excluded: true}},
+	}}
+	if err := d.save(s); err != nil {
+		t.Fatal(err)
+	}
+	before := content(t, d.path("state.json"))
+	if out := cli(t, 0, "skills", "sync", "--enable", "--dry-run"); !strings.Contains(out, "selected Skills/sources") {
+		t.Fatalf("plain enable misreported saved filters: %s", out)
+	}
+	cli(t, 2, "skills", "sync", "--enable", "--all")
+	cli(t, 0, "skills", "sync", "--enable", "--all", "--dry-run")
+	if content(t, d.path("state.json")) != before {
+		t.Fatal("preview or declined enable changed state")
+	}
+	cli(t, 0, "skills", "sync", "--enable", "--all", "--yes")
+	var got State
+	if err := json.Unmarshal([]byte(content(t, d.path("state.json"))), &got); err != nil {
+		t.Fatal(err)
+	}
+	a := got.Skills
+	if !a.AutoSync || a.AllowUnaudited || len(a.ManagedSources)+len(a.ManagedSkills) != 0 {
+		t.Fatalf("unexpected scope or audit policy: %+v", a)
+	}
+	if a.baselineFor("new") == "" || a.baselineFor("old") != "original" {
+		t.Fatal("expected a new baseline without replacing the old one")
+	}
+	if !a.Records["old"].Paused || !a.Records["skip"].Excluded ||
+		!containsFold(a.PausedSources, "org/paused") || !containsFold(a.ExcludedSources, "org/excluded") {
+		t.Fatalf("unexpected scope or protections: %+v", a)
+	}
+	setupAuditFixtures(t, func(r *http.Request) (int, string) {
+		if strings.HasPrefix(r.URL.Path, "/repos/") {
+			return 200, `{"private":false}`
+		}
+		return 200, `{}`
+	})
+	cli(t, 3, "sync", "--background")
+	if !strings.Contains(content(t, d.path("state.json")), "audit_unverified") {
+		t.Fatal("missing audit did not block update")
+	}
+	write(t, filepath.Join(h, ".agents/skills/new/SKILL.md"), "edited")
+	cli(t, 3, "sync", "--background")
+	if !strings.Contains(content(t, d.path("state.json")), `"lastStatus": "modified"`) {
+		t.Fatal("local edit did not block update")
+	}
+}

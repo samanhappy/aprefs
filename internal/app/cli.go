@@ -53,7 +53,7 @@ type options struct {
 	dry, yes, json, help, version          bool
 	enable, disable, rulesOnly, skillsOnly bool
 	pause, resume, exclude, include        bool
-	allowUnaudited                         bool
+	allowUnaudited, allSkills              bool
 	original, background, acceptBaseline   bool
 	usage                                  string
 }
@@ -91,6 +91,7 @@ func parseSkills(args []string, o *options) error {
 		f.BoolVar(&o.dry, "dry-run", false, "Preview without writing")
 		f.BoolVarP(&o.yes, "yes", "y", false, "Authorize the displayed operation")
 		f.BoolVar(&o.enable, "enable", false, "Authorize Skills auto-sync and install/refresh native user task")
+		f.BoolVar(&o.allSkills, "all", false, "With --enable, clear source/name limits and require audits for all tracked global Skills (keep pauses, exclusions and local baselines)")
 		f.BoolVar(&o.disable, "disable", false, "Disable Skills auto-sync (unregisters task if Rules are not configured)")
 		f.DurationVar(&o.interval, "interval", time.Hour, "Schedule interval in whole minutes (1m to 23h59m)")
 		f.StringArrayVar(&o.skillSources, "source", nil, "Select or filter by source repository (repeatable)")
@@ -153,6 +154,9 @@ func parseSkills(args []string, o *options) error {
 	}
 
 	if o.subcmd == "sync" {
+		if o.allSkills && (!o.enable || len(o.skillSources) > 0 || len(o.skillNames) > 0 || o.acceptBaseline || o.allowUnaudited) {
+			return errors.New("--all requires --enable and cannot be combined with --source, --skill, --accept-baseline or --allow-unaudited")
+		}
 		policyOps := 0
 		for _, b := range []bool{o.pause, o.resume, o.exclude, o.include} {
 			if b {

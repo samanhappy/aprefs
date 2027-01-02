@@ -52,6 +52,8 @@ npx aprefs skills export --out skills.json
 npx aprefs skills restore skills.json --dry-run
 ```
 
+运行 `aprefs skills sync --enable --all` 可清除已保存的来源和名称限制，对所有受追踪的全局 Skills 强制执行安全审计。已有的暂停、排除设置和本地修改基线会保留。
+
 在 `apply` 上使用 `--with-skills` 默认保持只读检查以向后兼容；如需授权自动更新，请显式使用 `--with-skills --skills-sync` 或运行 `aprefs skills sync --enable`。参见 [Skills 同步、安全审计与恢复](docs/guide.md#skills)。
 
 如果定时任务的 PATH 中找不到 Node.js，aprefs 还会在已记录的 skills 可执行文件所在目录查找（例如 NVM 安装目录）。
